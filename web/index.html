@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>金魚すくい — 夏祭り</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="bg-lanterns" aria-hidden="true">
+    <span class="lantern l1"></span>
+    <span class="lantern l2"></span>
+    <span class="lantern l3"></span>
+  </div>
+
+  <div id="app">
+    <header class="header">
+      <p class="header-tag">夏祭りアトラクション</p>
+      <h1><span class="noren">金魚すくい</span></h1>
+      <p class="subtitle">プロトタイプ — マウス = 手</p>
+    </header>
+
+    <div class="game-wrap">
+      <div class="tub-rim" aria-hidden="true"></div>
+      <canvas id="game" width="960" height="540"></canvas>
+
+      <div id="overlay-start" class="overlay">
+        <div class="overlay-card">
+          <div class="card-ribbon">ようこそ</div>
+          <h2>金魚すくい</h2>
+          <p class="card-lead">マウスを<strong>手</strong>として動かしてください。</p>
+          <ul class="howto">
+            <li><span class="howto-icon open">✋</span> 手を開く（通常）→ 金魚が逃げる</li>
+            <li><span class="howto-icon scoop">✊</span> クリックでグー → <strong>3秒間</strong>だけすくえる</li>
+            <li><span class="howto-icon wait">⏳</span> すくったあとは、また開いてから次のグーへ</li>
+            <li><span class="howto-icon time">⏱</span> 30秒で何匹取れるか競おう</li>
+          </ul>
+          <button id="btn-start" class="btn-primary">はじめる</button>
+        </div>
+      </div>
+
+      <div id="overlay-result" class="overlay hidden">
+        <div class="overlay-card">
+          <div class="card-ribbon">結果</div>
+          <h2 id="result-title">お疲れさま！</h2>
+          <p class="result-score"><span id="result-count">0</span><small>匹</small></p>
+          <p id="result-message" class="result-message"></p>
+          <button id="btn-retry" class="btn-primary">もう一度</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud">
+      <div class="hud-item">
+        <span class="hud-label">残り時間</span>
+        <span id="hud-time" class="hud-value">30</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">GET</span>
+        <span id="hud-score" class="hud-value">0</span>
+      </div>
+      <div class="hud-item hud-status">
+        <span class="hud-label">手の状態</span>
+        <span id="hud-hand" class="hand-badge open">パー</span>
+        <div id="hud-scoop-bar" class="scoop-bar hidden">
+          <div id="hud-scoop-fill" class="scoop-bar-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="footer">
+      <p>本番版では MediaPipe が<strong>パー / グー</strong>を読み取り、同じルールですくいます。</p>
+      <p><a class="footer-link" href="#about">本番構成・機材の説明 ↓</a></p>
+    </footer>
+
+    <section class="docs" id="about" aria-labelledby="docs-title">
+      <header class="docs-header">
+        <p class="docs-tag">Production Plan</p>
+        <h2 id="docs-title">本番構成の想定</h2>
+        <p class="docs-lead">
+          このページは Web プロトタイプです。夏祭り本番では Raspberry Pi + カメラ + プロジェクターで、
+          参加者の<strong>リアルな手の動き</strong>に反応する金魚すくいを設置します。
+        </p>
+      </header>
+
+      <article class="doc-block">
+        <h3>コンセプト</h3>
+        <p>金魚すくい屋台の隣、または代替アトラクションとして設置。30 秒間、泳ぐ金魚を「すくって」何匹取れるかを競います。</p>
+        <div class="mermaid">
+flowchart LR
+  Hand["👋 参加者の手"]
+  Cam["📷 Pi Camera 3"]
+  Pi["🍓 Raspberry Pi 5"]
+  Game["🎮 Pygame"]
+  Proj["📽 プロジェクター"]
+  Floor["🎏 投影面\n50×80 cm"]
+
+  Hand --> Cam --> Pi
+  Pi --> Game
+  Pi --> Proj --> Floor
+  Hand -.->|"手をかざす"| Floor
+        </div>
+      </article>
+
+      <article class="doc-block">
+        <h3>ソフトウェアの流れ</h3>
+        <p>カメラで手を読み取り、座標をゲームに渡して描画し、HDMI でプロジェクターへ出力します。PC のモニター出力と同じ仕組みです。</p>
+        <div class="mermaid">
+flowchart TB
+  subgraph input [入力]
+    CSI["CSI ケーブル"]
+    CAM["Camera Module 3"]
+    CSI --- CAM
+  end
+
+  subgraph pi [Raspberry Pi 5]
+    MP["MediaPipe Hands\nパー / グー / 位置"]
+    PG["Pygame\n金魚 AI・UI 描画"]
+    MP --> PG
+  end
+
+  subgraph output [出力]
+    HDMI["micro HDMI → HDMI"]
+    PRJ["短焦点プロジェクター"]
+    HDMI --- PRJ
+  end
+
+  CAM --> MP
+  PG --> HDMI
+        </div>
+      </article>
+
+      <article class="doc-block">
+        <h3>屋台での物理配置</h3>
+        <p>投影面は <strong>50 cm × 80 cm</strong> の平面を想定。カメラは真上から手を捉え、プロジェクターは斜め上から映します。</p>
+        <figure class="setup-figure">
+          <svg class="setup-svg" viewBox="0 0 720 380" role="img" aria-labelledby="setup-caption">
+            <title id="setup-caption">屋台設置の側面図</title>
+            <defs>
+              <linearGradient id="floorGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#3d2818"/>
+                <stop offset="100%" stop-color="#2a1808"/>
+              </linearGradient>
+              <linearGradient id="projBeam" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="rgba(255,209,102,0.35)"/>
+                <stop offset="100%" stop-color="rgba(255,209,102,0.05)"/>
+              </linearGradient>
+            </defs>
+            <!-- 地面 -->
+            <rect x="40" y="320" width="640" height="8" rx="2" fill="#1a1020"/>
+            <!-- 投影面 -->
+            <rect x="180" y="300" width="360" height="20" rx="3" fill="url(#floorGrad)" stroke="#ffd166" stroke-width="2"/>
+            <text x="360" y="292" text-anchor="middle" fill="#ffd166" font-size="13" font-family="sans-serif">投影面 50 × 80 cm</text>
+            <!-- プロジェクター -->
+            <rect x="480" y="80" width="72" height="28" rx="4" fill="#444" stroke="#888"/>
+            <text x="516" y="72" text-anchor="middle" fill="#c9b8a8" font-size="12" font-family="sans-serif">プロジェクター</text>
+            <polygon points="516,108 180,300 540,300" fill="url(#projBeam)" stroke="none"/>
+            <!-- カメラ -->
+            <rect x="330" y="40" width="60" height="22" rx="3" fill="#c0392b" stroke="#ffd166"/>
+            <text x="360" y="34" text-anchor="middle" fill="#c9b8a8" font-size="12" font-family="sans-serif">Camera Module 3</text>
+            <line x1="360" y1="62" x2="360" y2="300" stroke="#7ab8d4" stroke-width="1.5" stroke-dasharray="6 4"/>
+            <text x="372" y="180" fill="#7ab8d4" font-size="11" font-family="sans-serif">視野</text>
+            <!-- Pi -->
+            <rect x="120" y="240" width="88" height="56" rx="4" fill="#2d5016" stroke="#4a8c2a"/>
+            <text x="164" y="232" text-anchor="middle" fill="#c9b8a8" font-size="12" font-family="sans-serif">Raspberry Pi 5</text>
+            <!-- HDMI -->
+            <path d="M 208 268 Q 340 200 480 94" fill="none" stroke="#ffd166" stroke-width="2" stroke-dasharray="8 5"/>
+            <text x="340" y="218" text-anchor="middle" fill="#ffd166" font-size="11" font-family="sans-serif">HDMI ケーブル</text>
+            <!-- 参加者 -->
+            <circle cx="360" cy="268" r="14" fill="none" stroke="#ff9966" stroke-width="2"/>
+            <text x="360" y="256" text-anchor="middle" fill="#ff9966" font-size="11" font-family="sans-serif">手</text>
+            <!-- 高さ目安 -->
+            <line x1="560" y1="62" x2="560" y2="300" stroke="#666" stroke-width="1"/>
+            <line x1="555" y1="62" x2="565" y2="62" stroke="#666"/>
+            <line x1="555" y1="300" x2="565" y2="300" stroke="#666"/>
+            <text x="575" y="185" fill="#888" font-size="11" font-family="sans-serif" transform="rotate(90 575 185)">約 100 cm（通常版）</text>
+          </svg>
+          <figcaption>カメラは投影面の真上付近。Pi は横の机に置き、HDMI でプロジェクターへ接続。</figcaption>
+        </figure>
+      </article>
+
+      <article class="doc-block">
+        <h3>機材一覧（参考）</h3>
+        <div class="doc-table-wrap">
+          <table class="doc-table">
+            <thead>
+              <tr>
+                <th>品目</th>
+                <th>役割</th>
+                <th>目安</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Raspberry Pi 5（4GB+）</td>
+                <td>手検出 + ゲーム描画</td>
+                <td>¥10,000〜</td>
+              </tr>
+              <tr>
+                <td>Camera Module 3</td>
+                <td>手の位置・パー/グー検出</td>
+                <td>¥6,000〜</td>
+              </tr>
+              <tr>
+                <td>短焦点プロジェクター</td>
+                <td>50×80 cm を床/机に投影</td>
+                <td>¥30,000〜</td>
+              </tr>
+              <tr>
+                <td>micro HDMI → HDMI ケーブル</td>
+                <td>Pi → プロジェクター接続</td>
+                <td>¥350〜</td>
+              </tr>
+              <tr>
+                <td>microSD 32GB+ / 5V 5A 電源</td>
+                <td>OS + 電源</td>
+                <td>¥2,500〜</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="doc-block">
+        <h3>プロジェクターへの出力</h3>
+        <p>特別な変換器は不要です。<strong>Pi 5 の micro HDMI ポート（HDMI0）</strong>から、普通の HDMI ケーブルでプロジェクターへ有線接続します。</p>
+        <ul class="doc-list">
+          <li>Pygame がフルスクリーン描画 → OS が HDMI へ出力（PC と同じ）</li>
+          <li>ワイヤレス投影は遅延・切断のリスクがあるため<strong>非推奨</strong></li>
+          <li>Pi とプロジェクターが離れる場合はアクティブ HDMI 延長ケーブルを検討</li>
+          <li>解像度はプロジェクターのネイティブ（1280×800 や 1920×1080 等）に合わせる</li>
+        </ul>
+        <div class="mermaid">
+flowchart LR
+  PG["Pygame\nフルスクリーン"]
+  OS["Linux ディスプレイ\nKMS / Wayland"]
+  PORT["Pi 5\nmicro HDMI 0"]
+  CBL["HDMI ケーブル"]
+  PRJ["プロジェクター"]
+
+  PG --> OS --> PORT --> CBL --> PRJ
+        </div>
+      </article>
+
+      <article class="doc-block">
+        <h3>カメラの設置高さ（50 × 80 cm 想定）</h3>
+        <p>Camera Module 3 <strong>通常版</strong>（水平 66° / 垂直 41°）を真上から設置した場合の目安です。</p>
+        <div class="doc-table-wrap">
+          <table class="doc-table">
+            <thead>
+              <tr>
+                <th>条件</th>
+                <th>設置高さ</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>投影面だけギリギリ収める</td>
+                <td>約 67 cm</td>
+              </tr>
+              <tr>
+                <td>手の高さ（+30 cm）込み</td>
+                <td><strong>約 100 cm</strong></td>
+              </tr>
+              <tr>
+                <td>Wide 版（102°×67°）の場合</td>
+                <td>約 68 cm</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="doc-note">屋台運用では端の余白も見込み、<strong>100〜120 cm</strong> 程度を推奨。高さを抑えたい場合は Camera Module 3 Wide が向いています。</p>
+      </article>
+
+      <article class="doc-block">
+        <h3>開発ロードマップ</h3>
+        <div class="mermaid">
+flowchart LR
+  P0["Phase 0\nWeb プロトタイプ"]
+  P1["Phase 1\nMac + Pygame"]
+  P2["Phase 2\nPi + MediaPipe"]
+  P3["Phase 3\n投影キャリブ"]
+  P4["Phase 4\n屋台試運用"]
+
+  P0 --> P1 --> P2 --> P3 --> P4
+        </div>
+        <p class="doc-note">今見ているページが Phase 0。本番ハードが揃い次第、同じゲームルールを Pi へ移植していきます。</p>
+      </article>
+
+      <article class="doc-block doc-block--publish">
+        <h3>このサイトの公開</h3>
+        <p>
+          静的ファイルだけなので <strong>GitHub Pages</strong> が最もシンプルです。
+          ビルド不要・無料・<code>main</code> ブランチの <code>/web</code> フォルダを指定するだけで公開できます。
+        </p>
+        <ol class="doc-steps">
+          <li>GitHub にリポジトリを push</li>
+          <li>Settings → Pages → Source: <strong>Deploy from a branch</strong></li>
+          <li>Branch: <code>main</code> / Folder: <code>/web</code></li>
+          <li><code>https://&lt;username&gt;.github.io/summer-fes/</code> でアクセス</li>
+        </ol>
+        <p class="doc-note">独自ドメインやアクセス解析が必要になったら Cloudflare Pages 等も選択肢ですが、デモ公開なら GitHub Pages で十分です。</p>
+      </article>
+    </section>
+  </div>
+
+  <script src="js/game.js"></script>
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: "dark",
+      themeVariables: {
+        primaryColor: "#922b21",
+        primaryTextColor: "#fff8ee",
+        primaryBorderColor: "#ffd166",
+        lineColor: "#c9b8a8",
+        secondaryColor: "#2d1b4e",
+        tertiaryColor: "#1a0f2e",
+        fontFamily: "Hiragino Sans, sans-serif",
+      },
+    });
+  </script>
+</body>
+</html>

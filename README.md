@@ -150,8 +150,9 @@ python3 -m http.server 8080
 
 ### 公開（GitHub Pages）
 
-1. リポジトリ Settings → Pages → Source: `main` / `/web`
-2. `https://<username>.github.io/summer-fes/` でアクセス
+1. リポジトリ Settings → Pages → Source: **GitHub Actions**
+2. `main` への push で `web/` が自動デプロイされる
+3. `https://<username>.github.io/summer-fes/` でアクセス
 
 ---
 

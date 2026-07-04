@@ -1,11 +1,9 @@
 /**
  * デジタル金魚すくい — Web プロトタイプ
- * マウス = 手（本番では MediaPipe が置き換え）
- *
- * 操作:
- *   パー（通常）… 金魚が逃げる。すくえない。
- *   グー（クリック）… パーを一定時間挟んだあと、約3秒間だけポイですくえる。
+ * マウス or カメラ（MediaPipe Hands）
  */
+
+import { CameraHandTracker, loadSavedHomography } from "./hand-camera.js";
 
 const CONFIG = {
   playTimeSec: 30,
@@ -49,6 +47,19 @@ const resultCount = document.getElementById("result-count");
 const resultMessage = document.getElementById("result-message");
 const btnStart = document.getElementById("btn-start");
 const btnRetry = document.getElementById("btn-retry");
+const subtitleEl = document.querySelector(".subtitle");
+const modeTabs = document.querySelectorAll(".mode-tab");
+const cameraPreview = document.getElementById("camera-preview");
+const cameraVideo = document.getElementById("camera-video");
+const cameraStatus = document.getElementById("camera-status");
+const overlayHowto = document.getElementById("overlay-howto");
+
+const params = new URLSearchParams(location.search);
+let inputMode = params.get("mode") === "mouse" ? "mouse" : "camera";
+let cameraTracker = null;
+let cameraReady = false;
+let wasFist = false;
+let cameraInitPromise = null;
 
 const FISH_TYPES = [
   { name: "akademe", body: "#ef5a1a", body2: "#ff8a3d", fin: "#ff9d52", sarasa: false },
@@ -221,7 +232,7 @@ function activateScoop() {
   return true;
 }
 
-function updateHandState(dt) {
+function updateHandState(dt, cameraInput = null) {
   if (hand.phase === HAND_PHASE.SCOOPING) {
     hand.scoopTimeLeft -= dt;
     if (hand.scoopTimeLeft <= 0) {
@@ -238,6 +249,24 @@ function updateHandState(dt) {
       hand.phase = HAND_PHASE.OPEN;
       hand.openTime = 0;
     }
+    return;
+  }
+
+  if (cameraInput) {
+    if (cameraInput.palmOpen) {
+      hand.openTime += dt;
+      hand.phase =
+        hand.openTime >= CONFIG.openBeforeScoop
+          ? HAND_PHASE.READY
+          : HAND_PHASE.OPEN;
+    } else if (hand.phase === HAND_PHASE.OPEN) {
+      hand.openTime = 0;
+    }
+
+    if (cameraInput.fist && !wasFist && canActivateScoop()) {
+      activateScoop();
+    }
+    wasFist = cameraInput.fist;
     return;
   }
 
@@ -282,17 +311,38 @@ function getResultMessage(n) {
 
 function endGame() {
   playing = false;
+  if (cameraTracker) cameraTracker.stop();
   resultCount.textContent = score.toString();
   resultMessage.textContent = getResultMessage(score);
   overlayResult.classList.remove("hidden");
 }
 
-function startGame() {
+async function startGame() {
   resetGame();
+  wasFist = false;
   overlayStart.classList.add("hidden");
   overlayResult.classList.add("hidden");
   playing = true;
   lastTimestamp = performance.now();
+
+  if (inputMode === "camera") {
+    try {
+      if (!cameraTracker) {
+        await ensureCameraInit();
+      }
+      await cameraTracker.start();
+      cameraPreview?.classList.remove("hidden");
+    } catch (err) {
+      console.error(err);
+      playing = false;
+      overlayStart.classList.remove("hidden");
+      alert(
+        "カメラを起動できませんでした。ブラウザの権限を確認するか、?mode=mouse でマウス操作を試してください。"
+      );
+      return;
+    }
+  }
+
   requestAnimationFrame(loop);
 }
 
@@ -724,7 +774,21 @@ function loop(timestamp) {
     }
   }
 
-  updateHandState(dt);
+  let cameraInput = null;
+  if (inputMode === "camera" && cameraTracker) {
+    const s = cameraTracker.update(timestamp, W, H);
+    if (s.visible) {
+      hand.x = clamp(s.x, 0, W);
+      hand.y = clamp(s.y, 0, H);
+      hand.visible = true;
+      cameraInput = { palmOpen: s.palmOpen, fist: s.fist };
+    } else {
+      hand.visible = false;
+      cameraInput = { palmOpen: false, fist: false };
+    }
+  }
+
+  updateHandState(dt, cameraInput);
   updateSpawning(dt);
   if (isScooping()) tryScoop();
 
@@ -737,45 +801,141 @@ function loop(timestamp) {
 }
 
 function setHandPos(clientX, clientY) {
+  if (inputMode !== "mouse") return;
   const rect = canvas.getBoundingClientRect();
   hand.x = clamp(((clientX - rect.left) / rect.width) * W, 0, W);
   hand.y = clamp(((clientY - rect.top) / rect.height) * H, 0, H);
   hand.visible = true;
 }
 
-canvas.addEventListener("mousemove", (e) => {
-  if (!playing) return;
-  setHandPos(e.clientX, e.clientY);
+function bindMouseInput() {
+  canvas.addEventListener("mousemove", (e) => {
+    if (!playing || inputMode !== "mouse") return;
+    setHandPos(e.clientX, e.clientY);
+  });
+
+  canvas.addEventListener("mousedown", (e) => {
+    if (!playing || inputMode !== "mouse") return;
+    setHandPos(e.clientX, e.clientY);
+    activateScoop();
+  });
+
+  canvas.addEventListener("mouseleave", () => {
+    if (inputMode === "mouse") hand.visible = false;
+  });
+
+  canvas.addEventListener("touchstart", (e) => {
+    if (!playing || inputMode !== "mouse") return;
+    e.preventDefault();
+    const tch = e.touches[0];
+    setHandPos(tch.clientX, tch.clientY);
+    activateScoop();
+  }, { passive: false });
+
+  canvas.addEventListener("touchmove", (e) => {
+    if (!playing || inputMode !== "mouse") return;
+    e.preventDefault();
+    const tch = e.touches[0];
+    setHandPos(tch.clientX, tch.clientY);
+    if (isScooping()) tryScoop();
+  }, { passive: false });
+}
+
+async function ensureCameraInit() {
+  if (cameraInitPromise) return cameraInitPromise;
+  cameraInitPromise = (async () => {
+    cameraTracker = new CameraHandTracker({
+      videoEl: cameraVideo,
+      onStatus: (msg) => {
+        if (cameraStatus) cameraStatus.textContent = msg;
+      },
+    });
+    await cameraTracker.init();
+    cameraReady = true;
+  })();
+  return cameraInitPromise;
+}
+
+function updateModeUi() {
+  const isCamera = inputMode === "camera";
+  modeTabs.forEach((tab) => {
+    const active = tab.dataset.mode === inputMode;
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-selected", active ? "true" : "false");
+  });
+
+  if (subtitleEl) {
+    subtitleEl.textContent = isCamera
+      ? "カメラ + MediaPipe — 手のひらで操作"
+      : "マウス = 手";
+  }
+
+  if (overlayHowto) {
+    overlayHowto.innerHTML = isCamera
+      ? `<li><span class="howto-icon open">✋</span> 手を開く（パー）→ 金魚が逃げる</li>
+         <li><span class="howto-icon scoop">✊</span> グーに握る → <strong>3秒間</strong>だけすくえる</li>
+         <li><span class="howto-icon wait">⏳</span> すくったあとは、また開いてから次のグーへ</li>
+         <li><span class="howto-icon time">⏱</span> 30秒で何匹取れるか競おう</li>`
+      : `<li><span class="howto-icon open">✋</span> 手を開く（通常）→ 金魚が逃げる</li>
+         <li><span class="howto-icon scoop">✊</span> クリックでグー → <strong>3秒間</strong>だけすくえる</li>
+         <li><span class="howto-icon wait">⏳</span> すくったあとは、また開いてから次のグーへ</li>
+         <li><span class="howto-icon time">⏱</span> 30秒で何匹取れるか競おう</li>`;
+  }
+
+  cameraPreview?.classList.toggle("hidden", !isCamera);
+  if (cameraStatus && isCamera) {
+    cameraStatus.textContent = cameraReady
+      ? "MediaPipe 準備完了"
+      : "MediaPipe を読み込み中…";
+  }
+
+  const cardLead = document.querySelector(".card-lead");
+  if (cardLead) {
+    cardLead.innerHTML = isCamera
+      ? "カメラに<strong>手</strong>を映して操作してください。"
+      : "マウスを<strong>手</strong>として動かしてください。";
+  }
+}
+
+function setInputMode(mode) {
+  if (mode === inputMode) return;
+  inputMode = mode;
+  wasFist = false;
+  if (cameraTracker) cameraTracker.stop();
+  if (playing && inputMode === "mouse") {
+    hand.visible = false;
+  }
+  const url = new URL(location.href);
+  url.searchParams.set("mode", mode);
+  history.replaceState(null, "", url);
+  updateModeUi();
+  if (inputMode === "camera") {
+    ensureCameraInit().catch((err) => {
+      console.error(err);
+      if (cameraStatus) cameraStatus.textContent = "MediaPipe の読み込みに失敗";
+    });
+  }
+}
+
+btnStart.addEventListener("click", () => startGame());
+btnRetry.addEventListener("click", () => startGame());
+
+modeTabs.forEach((tab) => {
+  tab.addEventListener("click", () => setInputMode(tab.dataset.mode));
 });
 
-canvas.addEventListener("mousedown", (e) => {
-  if (!playing) return;
-  setHandPos(e.clientX, e.clientY);
-  activateScoop();
-});
+bindMouseInput();
+updateModeUi();
 
-canvas.addEventListener("mouseleave", () => {
-  hand.visible = false;
-});
-
-canvas.addEventListener("touchstart", (e) => {
-  if (!playing) return;
-  e.preventDefault();
-  const tch = e.touches[0];
-  setHandPos(tch.clientX, tch.clientY);
-  activateScoop();
-}, { passive: false });
-
-canvas.addEventListener("touchmove", (e) => {
-  if (!playing) return;
-  e.preventDefault();
-  const tch = e.touches[0];
-  setHandPos(tch.clientX, tch.clientY);
-  if (isScooping()) tryScoop();
-}, { passive: false });
-
-btnStart.addEventListener("click", startGame);
-btnRetry.addEventListener("click", startGame);
+if (inputMode === "camera") {
+  ensureCameraInit().catch((err) => {
+    console.error(err);
+    if (cameraStatus) cameraStatus.textContent = "MediaPipe の読み込みに失敗";
+  });
+  if (loadSavedHomography() && cameraStatus) {
+    cameraStatus.textContent += " · キャリブ設定あり";
+  }
+}
 
 function previewFrame() {
   resetGame();
@@ -793,8 +953,8 @@ function previewFrame() {
   renderScene(1.2);
 }
 
-const params = new URLSearchParams(location.search);
-if (params.get("preview") === "1") {
+const paramsPreview = new URLSearchParams(location.search);
+if (paramsPreview.get("preview") === "1") {
   previewFrame();
 } else {
   drawWater();

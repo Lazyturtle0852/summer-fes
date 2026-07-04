@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>設置キャリブレーション — 金魚すくい</title>
+  <link rel="stylesheet" href="css/calib.css">
+</head>
+<body>
+  <div class="bg-lanterns" aria-hidden="true">
+    <span class="lantern l1"></span>
+    <span class="lantern l2"></span>
+    <span class="lantern l3"></span>
+  </div>
+
+  <div id="app">
+    <header class="header">
+      <p class="header-tag">Staff Tools — Phase 3 Mock</p>
+      <h1>設置キャリブレーション</h1>
+      <p class="subtitle">ArUco マーカー 4 点で投影面とカメラを合わせる（スタッフ向け UI モック）</p>
+      <nav class="nav-links">
+        <a href="index.html">← ゲームプロトタイプへ</a>
+      </nav>
+    </header>
+
+    <div id="opencv-status" class="status-banner loading" role="status">
+      OpenCV.js を読み込み中…
+    </div>
+
+    <section class="steps" aria-label="手順">
+      <div class="step">
+        <span class="step-num">1</span>
+        <span class="step-text">マーカーを印刷・盆の四隅に貼る</span>
+      </div>
+      <div class="step">
+        <span class="step-num">2</span>
+        <span class="step-text">カメラを開始し、4 点すべて検出されることを確認</span>
+      </div>
+      <div class="step">
+        <span class="step-num">3</span>
+        <span class="step-text">キャリブ完了 → 設定を保存（本番 Pi へ引き渡し）</span>
+      </div>
+    </section>
+
+    <section class="panel markers-panel">
+      <h2>① マーカーを印刷</h2>
+      <p class="panel-lead">
+        辞書 <code>DICT_4X4_50</code> の ID <strong>0〜3</strong> を盆の外枠四隅に貼ります。
+        左上=0、右上=1、右下=2、左下=3。
+      </p>
+      <div class="marker-grid" id="marker-previews" aria-live="polite">
+        <p class="muted">OpenCV 読み込み後にプレビューが表示されます</p>
+      </div>
+      <div class="panel-actions">
+        <button type="button" id="btn-download-markers" class="btn-secondary" disabled>
+          4 枚を ZIP 風に個別保存
+        </button>
+      </div>
+      <details class="marker-diagram">
+        <summary>貼り付け位置の図</summary>
+        <svg viewBox="0 0 320 200" class="placement-svg" role="img" aria-label="マーカー配置図">
+          <rect x="40" y="30" width="240" height="140" rx="8" fill="rgba(127,201,232,0.25)" stroke="#ffd166" stroke-width="2"/>
+          <text x="160" y="105" text-anchor="middle" fill="#fff8ee" font-size="14">金魚盆（投影面）</text>
+          <rect x="24" y="14" width="28" height="28" fill="#fff" stroke="#4caf5a" stroke-width="2"/>
+          <text x="38" y="32" text-anchor="middle" fill="#222" font-size="11" font-weight="bold">0</text>
+          <text x="38" y="8" text-anchor="middle" fill="#4caf5a" font-size="10">左上</text>
+          <rect x="268" y="14" width="28" height="28" fill="#fff" stroke="#4caf5a" stroke-width="2"/>
+          <text x="282" y="32" text-anchor="middle" fill="#222" font-size="11" font-weight="bold">1</text>
+          <text x="282" y="8" text-anchor="middle" fill="#4caf5a" font-size="10">右上</text>
+          <rect x="268" y="158" width="28" height="28" fill="#fff" stroke="#4caf5a" stroke-width="2"/>
+          <text x="282" y="176" text-anchor="middle" fill="#222" font-size="11" font-weight="bold">2</text>
+          <text x="282" y="198" text-anchor="middle" fill="#4caf5a" font-size="10">右下</text>
+          <rect x="24" y="158" width="28" height="28" fill="#fff" stroke="#4caf5a" stroke-width="2"/>
+          <text x="38" y="176" text-anchor="middle" fill="#222" font-size="11" font-weight="bold">3</text>
+          <text x="38" y="198" text-anchor="middle" fill="#4caf5a" font-size="10">左下</text>
+        </svg>
+      </details>
+    </section>
+
+    <section class="panel calib-panel">
+      <div class="panel-head">
+        <h2>② カメラでキャリブ</h2>
+        <div class="mode-tabs" role="tablist">
+          <button type="button" id="tab-aruco" class="mode-tab active" role="tab" aria-selected="true" data-mode="aruco">
+            ArUco 自動
+          </button>
+          <button type="button" id="tab-manual" class="mode-tab" role="tab" aria-selected="false" data-mode="manual">
+            手動 4 点
+          </button>
+        </div>
+      </div>
+
+      <p class="panel-lead" id="mode-hint">
+        カメラ映像に 4 つのマーカーが映るように調整してください。すべて検出されると自動でキャリブが完了します。
+      </p>
+
+      <div class="camera-row">
+        <div class="camera-wrap">
+          <video id="video" playsinline muted autoplay aria-label="カメラ映像"></video>
+          <canvas id="overlay" aria-hidden="true"></canvas>
+          <div id="camera-placeholder" class="camera-placeholder">
+            <p>カメラ未開始</p>
+            <p class="muted">「カメラを開始」を押してください</p>
+          </div>
+        </div>
+
+        <aside class="side-panel">
+          <div class="corner-list" id="corner-list" aria-live="polite">
+            <!-- filled by JS -->
+          </div>
+
+          <div id="calib-result" class="calib-result idle">
+            <p class="calib-result-label">ステータス</p>
+            <p class="calib-result-text" id="calib-result-text">未キャリブ</p>
+          </div>
+
+          <div class="panel-actions stack">
+            <button type="button" id="btn-start-camera" class="btn-primary">カメラを開始</button>
+            <button type="button" id="btn-stop-camera" class="btn-secondary" disabled>カメラ停止</button>
+            <button type="button" id="btn-clear-manual" class="btn-secondary hidden">手動点をクリア</button>
+            <button type="button" id="btn-save-calib" class="btn-primary" disabled>設定を保存（JSON）</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="panel preview-panel">
+      <h2>③ プレビュー（ゲーム座標）</h2>
+      <p class="panel-lead">
+        キャリブ後、カメラ映像上の点がゲーム画面（960×540）のどこに対応するかを確認できます。
+        マウスをカメラ上で動かすと十字が表示されます。
+      </p>
+      <div class="preview-row">
+        <canvas id="game-preview" width="480" height="270" aria-label="ゲーム座標プレビュー"></canvas>
+        <dl class="calib-meta" id="calib-meta">
+          <div><dt>検出モード</dt><dd id="meta-mode">—</dd></div>
+          <div><dt>検出数</dt><dd id="meta-detected">0 / 4</dd></div>
+          <div><dt>最終更新</dt><dd id="meta-updated">—</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <p>
+        本番（Raspberry Pi + Python）では同じ ArUco ID と homography を
+        <code>config/calib.json</code> から読み込む想定です。
+      </p>
+      <p class="muted">このページはスタッフ向け UI モックです。OpenCV.js は calib ページのみ読み込みます（約 8 MB）。</p>
+    </footer>
+  </div>
+
+  <script async src="https://docs.opencv.org/4.x/opencv.js" id="opencv-script"></script>
+  <script type="module" src="js/calib.js"></script>
+</body>
+</html>

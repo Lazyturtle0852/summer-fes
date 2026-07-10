@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>金魚すくい — 投影（プロジェクター）</title>
+  <link rel="stylesheet" href="css/projector.css">
+</head>
+<body>
+  <div id="hud">
+    <div class="item"><span class="label">残り</span><span id="hud-time" class="value">45</span></div>
+    <div class="item"><span class="label">GET</span><span id="hud-score" class="value">0</span></div>
+    <div class="spacer"></div>
+    <div class="item"><span class="label">ポイ</span><span id="hud-poi" class="value">–</span></div>
+    <div id="conn" class="ng">未接続</div>
+  </div>
+
+  <div id="stage">
+    <canvas id="game" width="960" height="540"></canvas>
+  </div>
+
+  <div id="overlay" class="overlay">
+    <div class="card" id="card">
+      <h1>デジタル金魚すくい</h1>
+      <p>スマホを「ポイ」にして遊びます。<br>スマホでページを開き、<strong>机の上にかざして</strong>ください。</p>
+      <p class="hint">金魚が真下に来て光ったら、<strong>タイミングよくスマホを振る</strong>と取れます。<br>外すとポイが破れます。制限時間内に何匹取れるかな？</p>
+      <p class="qr" id="conn-hint">スマホ接続を待っています…</p>
+      <p class="hint">（開発用: このウィンドウ上でマウスを動かすとポイ位置を代用できます。<kbd>S</kbd>=開始 / <kbd>R</kbd>=リセット）</p>
+    </div>
+  </div>
+
+  <script type="module" src="js/projector.js"></script>
+</body>
+</html>

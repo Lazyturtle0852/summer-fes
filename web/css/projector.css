@@ -1,0 +1,78 @@
+/* プロジェクター投影用レイアウト — 全画面・黒背景で金魚プールを大きく見せる */
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #05131b;
+  color: #eaf6fb;
+  font-family: "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  overflow: hidden;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#game {
+  width: min(100vw, 177.78vh);   /* 16:9 を維持して最大化 */
+  height: auto;
+  aspect-ratio: 960 / 540;
+  background: #7fc9e8;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08), 0 20px 60px rgba(0, 0, 0, 0.5);
+  border-radius: 10px;
+}
+
+/* HUD 帯 */
+#hud {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  display: flex;
+  gap: 28px;
+  align-items: center;
+  padding: 10px 20px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0));
+  font-weight: 700;
+  pointer-events: none;
+}
+#hud .item { display: flex; align-items: baseline; gap: 8px; }
+#hud .label { font-size: 14px; opacity: 0.75; font-weight: 600; }
+#hud .value { font-size: 30px; font-variant-numeric: tabular-nums; }
+#hud .spacer { flex: 1; }
+#conn { font-size: 14px; opacity: 0.8; font-weight: 600; }
+#conn.ok { color: #7CFFB0; }
+#conn.ng { color: #ff9a8a; }
+
+/* 中央オーバーレイ（待機/結果） */
+#overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(3, 15, 22, 0.68);
+  backdrop-filter: blur(3px);
+  text-align: center;
+}
+#overlay.hidden { display: none; }
+.card {
+  background: rgba(9, 30, 42, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  padding: 36px 48px;
+  max-width: 620px;
+}
+.card h1 { margin: 0 0 6px; font-size: 40px; letter-spacing: 0.05em; }
+.card p { margin: 8px 0; font-size: 18px; opacity: 0.9; line-height: 1.7; }
+.card .big { font-size: 72px; font-weight: 800; color: #ffd24a; margin: 6px 0; }
+.card .hint { font-size: 15px; opacity: 0.7; }
+.card .qr { margin-top: 14px; font-size: 15px; opacity: 0.85; }
+kbd {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-family: ui-monospace, monospace;
+}

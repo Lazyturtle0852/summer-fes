@@ -1,0 +1,10 @@
+# ハブ + 静的配信（Mac/Pi 共通） -----------------------------------------
+aiohttp>=3.9
+
+# Pi カメラ tracker / calibrate 用（Mac では不要・入れなくてよい） ----------
+#   ※ 32bit Raspberry Pi OS では piwheels から入る:
+#        sudo apt install -y python3-picamera2   # libcamera 経由（apt 推奨・pip不可のことが多い）
+#        pip install opencv-python numpy          # piwheels に arm ビルドあり
+opencv-python>=4.8 ; platform_machine != "unknown"
+numpy>=1.24
+# picamera2 は apt で入れる（pip では依存の libcamera が入らないため requirements には含めない）

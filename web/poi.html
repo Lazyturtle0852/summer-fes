@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>ポイ — 金魚すくい</title>
+  <link rel="stylesheet" href="css/poi.css">
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div class="stat"><span class="lab">残り</span><span id="p-time" class="val">–</span></div>
+      <div class="stat"><span class="lab">GET</span><span id="p-score" class="val">0</span></div>
+      <div class="spacer"></div>
+      <div class="stat"><span class="lab">ポイ</span><div id="poi-bar"><div id="poi-fill"></div></div></div>
+      <span id="p-conn" class="ng">…</span>
+    </header>
+
+    <main id="stage">
+      <canvas id="fishview" width="360" height="480"></canvas>
+      <div id="prompt" class="search">金魚をさがしています…</div>
+    </main>
+
+    <button id="shake-btn" type="button">すくう（振る）</button>
+  </div>
+
+  <div id="overlay">
+    <div class="o-card" id="o-card">
+      <h1>ポイのじゅんび</h1>
+      <p>スマホを「ポイ」にして金魚をすくいます。<br>
+         机の上に<strong>かざして</strong>、金魚が来て光ったら<strong>タイミングよく振って</strong>！</p>
+      <button id="o-btn" class="o-btn">はじめる</button>
+      <p class="o-note" id="o-note">タップで開始します（端末の動きセンサーを使います）。</p>
+    </div>
+  </div>
+
+  <script type="module" src="js/poi.js"></script>
+</body>
+</html>

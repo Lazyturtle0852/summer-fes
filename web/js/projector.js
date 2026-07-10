@@ -148,7 +148,7 @@ function toIdle() {
     <p>手を池にかざして、金魚の上で<strong>パーからグーににぎる</strong>と取れるよ。</p>
     <p>制限時間内に何匹取れるかな？</p>
     <p class="qr" id="conn-hint"></p>
-    <p class="hint">（スタッフ: <kbd>S</kbd>=開始 / <kbd>R</kbd>=リセット。開発用: マウス移動 + <kbd>G</kbd>=にぎる）</p>`);
+    <p class="hint">（スタッフ: <kbd>S</kbd>=開始 / <kbd>R</kbd>=リセット / <kbd>C</kbd>=キャリブ用四隅ガイド。開発用: マウス移動 + <kbd>G</kbd>=にぎる）</p>`);
   updateConnHint();
 }
 
@@ -211,11 +211,37 @@ canvas.addEventListener("mousemove", (e) => {
 window.addEventListener("keydown", (e) => {
   if (e.key === "s" || e.key === "S") startGame();
   if (e.key === "r" || e.key === "R") toIdle();
+  if (e.key === "c" || e.key === "C") showCorners = !showCorners;
   if (e.key === "g" || e.key === "G" || e.key === " ") {
     e.preventDefault();
     if (primaryId !== null) onGrab(primaryId);
   }
 });
+
+// キャリブ補助: キャンバス四隅のガイド表示（円形プールだと角が真っ暗で分かりにくいため）
+let showCorners = false;
+function drawCornerGuides() {
+  const ctx = engine.ctx;
+  const L = 46, inset = 3;
+  ctx.save();
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 5;
+  for (const [x, y, sx, sy] of [
+    [inset, inset, 1, 1], [W - inset, inset, -1, 1],
+    [W - inset, H - inset, -1, -1], [inset, H - inset, 1, -1],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(x, y + sy * L);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x + sx * L, y);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 18px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("キャリブ用ガイド: マーカーの中心をこの角に合わせる（C で消す）", W / 2, 28);
+  ctx.restore();
+}
 
 function updatePointerTiming(dt) {
   for (const [id, ph] of pointers) {
@@ -282,6 +308,7 @@ function loop(ts) {
   hudScore.textContent = game.score.toString();
 
   engine.renderScene(t, arr);
+  if (showCorners) drawCornerGuides();
   requestAnimationFrame(loop);
 }
 

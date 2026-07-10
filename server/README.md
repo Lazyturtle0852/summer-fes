@@ -62,6 +62,8 @@ CALIB=identity CAMERA=cv:0 DEBUG=1 FLIP=1 python3 server/hand_tracker.py
 bash scripts/setup_pi.sh
 
 # 設置キャリブ（四隅 id0-3 の印刷マーカーを投影四隅に置いてから、1 回だけ）
+#   ※プールが円形表示だと四隅が暗くて分かりにくい → projector 画面で C キーを押すと
+#     四隅ガイドが出る。マーカーの中心をガイドの角に合わせて置く
 python3 server/calibrate.py                     # -> server/config/calib.json
 
 # 起動（ハブ + 手トラッカー。--debug で :8090 に検出デバッグ、--kiosk で投影も開く）
@@ -92,6 +94,7 @@ python3 scripts/generate_markers.py
 - `grab_cooldown_sec` … 連続にぎりの抑制
 
 ### ゲーム（`web/js/engine.js` の CONFIG、やさしめに調整済み）
+- `poolShape` … `"circle"`=円形の池（円卓向け・既定）/ `"rect"`=長方形いっぱい
 - `scoopRadius` … 手の真下と判定する半径（大きいほど易しい）
 - `fleeRadius` / `fleeForce` … 金魚の逃げやすさ（小さいほど易しい）
 - `playTimeSec` … 制限時間（行列が伸びたら 30 に）

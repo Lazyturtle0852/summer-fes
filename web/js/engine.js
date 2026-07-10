@@ -12,6 +12,9 @@ export const CONFIG = {
   // プール寸法（キャンバス論理サイズ）
   W: 960,
   H: 540,
+  // プール形状: "circle"=円形（円卓向け・既定） | "rect"=長方形
+  poolShape: "circle",
+  poolCircleMargin: 8,      // 円とキャンバス上下端の余白(px)
   // 金魚の遊泳
   fleeRadius: 110,
   fleeForce: 0.10,
@@ -55,6 +58,12 @@ export class PoolEngine {
     this.ctx = canvas.getContext("2d");
     this.W = canvas.width;
     this.H = canvas.height;
+    this.isCircle = CONFIG.poolShape === "circle";
+    this.pool = {
+      cx: this.W / 2,
+      cy: this.H / 2,
+      r: Math.min(this.W, this.H) / 2 - CONFIG.poolCircleMargin,
+    };
     this.fishes = [];
     this.ripples = [];
     this.plants = [];
@@ -75,14 +84,25 @@ export class PoolEngine {
     return this.fishes.filter((f) => !f.caught).length;
   }
 
+  /** プール内のランダムな点（円形なら円内、長方形なら矩形内） */
+  randPointInPool(pad = 40) {
+    if (!this.isCircle) {
+      return { x: rand(pad, this.W - pad), y: rand(pad, this.H - pad) };
+    }
+    const r = (this.pool.r - pad) * Math.sqrt(Math.random());
+    const a = rand(0, Math.PI * 2);
+    return { x: this.pool.cx + Math.cos(a) * r, y: this.pool.cy + Math.sin(a) * r };
+  }
+
   createFish(x, y) {
     const type = FISH_TYPES[Math.floor(Math.random() * FISH_TYPES.length)];
     const angle = rand(0, Math.PI * 2);
     const speed = rand(0.8, 1.4);
+    const p = this.randPointInPool(70);
     return {
       id: FISH_SEQ++,
-      x: x ?? rand(70, this.W - 70),
-      y: y ?? rand(70, this.H - 70),
+      x: x ?? p.x,
+      y: y ?? p.y,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       angle,
@@ -99,14 +119,26 @@ export class PoolEngine {
   spawnFishFromEdge() {
     if (this.activeFishCount() >= CONFIG.maxFish) return;
     const W = this.W, H = this.H;
-    const edge = Math.floor(Math.random() * 4);
-    const pad = 30;
     let x, y, vx, vy;
-    switch (edge) {
-      case 0: x = rand(pad, W - pad); y = -25; vx = rand(-0.5, 0.5); vy = rand(0.8, 1.6); break;
-      case 1: x = W + 25; y = rand(pad, H - pad); vx = rand(-1.6, -0.8); vy = rand(-0.5, 0.5); break;
-      case 2: x = rand(pad, W - pad); y = H + 25; vx = rand(-0.5, 0.5); vy = rand(-1.6, -0.8); break;
-      default: x = -25; y = rand(pad, H - pad); vx = rand(0.8, 1.6); vy = rand(-0.5, 0.5);
+    if (this.isCircle) {
+      // 円周のランダムな位置から、内向きに泳ぎ込んでくる
+      const { cx, cy, r } = this.pool;
+      const a = rand(0, Math.PI * 2);
+      x = cx + Math.cos(a) * (r - 10);
+      y = cy + Math.sin(a) * (r - 10);
+      const dir = a + Math.PI + rand(-0.6, 0.6);   // おおよそ中心方向
+      const sp = rand(0.8, 1.6);
+      vx = Math.cos(dir) * sp;
+      vy = Math.sin(dir) * sp;
+    } else {
+      const edge = Math.floor(Math.random() * 4);
+      const pad = 30;
+      switch (edge) {
+        case 0: x = rand(pad, W - pad); y = -25; vx = rand(-0.5, 0.5); vy = rand(0.8, 1.6); break;
+        case 1: x = W + 25; y = rand(pad, H - pad); vx = rand(-1.6, -0.8); vy = rand(-0.5, 0.5); break;
+        case 2: x = rand(pad, W - pad); y = H + 25; vx = rand(-0.5, 0.5); vy = rand(-1.6, -0.8); break;
+        default: x = -25; y = rand(pad, H - pad); vx = rand(0.8, 1.6); vy = rand(-0.5, 0.5);
+      }
     }
     const fish = this.createFish(x, y);
     fish.vx = vx; fish.vy = vy;
@@ -118,23 +150,35 @@ export class PoolEngine {
 
   buildScenery() {
     const W = this.W, H = this.H;
-    this.plants = [
-      { x: 95, y: 90, r: 1.15 },
-      { x: W - 120, y: 130, r: 1.0 },
-      { x: 140, y: H - 110, r: 0.95 },
-      { x: W - 95, y: H - 95, r: 1.1 },
-    ];
+    if (this.isCircle) {
+      // 水草は円周の内側に沿って配置
+      const { cx, cy, r } = this.pool;
+      this.plants = [-2.35, -0.75, 0.7, 2.3].map((a, i) => ({
+        x: cx + Math.cos(a) * (r - 62),
+        y: cy + Math.sin(a) * (r - 62),
+        r: [1.15, 1.0, 0.95, 1.1][i],
+      }));
+    } else {
+      this.plants = [
+        { x: 95, y: 90, r: 1.15 },
+        { x: W - 120, y: 130, r: 1.0 },
+        { x: 140, y: H - 110, r: 0.95 },
+        { x: W - 95, y: H - 95, r: 1.1 },
+      ];
+    }
     this.ripples = [];
     for (let i = 0; i < 7; i++) {
+      const p = this.randPointInPool(80);
       this.ripples.push({
-        x: rand(80, W - 80), y: rand(70, H - 70),
+        x: p.x, y: p.y,
         baseR: rand(34, 70), phase: rand(0, Math.PI * 2),
         speed: rand(0.3, 0.7), rings: Math.random() > 0.5 ? 2 : 1,
       });
     }
     this.bubbles = [];
     for (let i = 0; i < 26; i++) {
-      this.bubbles.push({ x: rand(20, W - 20), y: rand(20, H - 20), r: rand(1.5, 4.5), a: rand(0.15, 0.5) });
+      const p = this.randPointInPool(20);
+      this.bubbles.push({ x: p.x, y: p.y, r: rand(1.5, 4.5), a: rand(0.15, 0.5) });
     }
   }
 
@@ -217,10 +261,28 @@ export class PoolEngine {
     fish.tailPhase += dt * (8 + speed * 2.5);
 
     const pad = 26;
-    if (fish.x < pad) { fish.x = pad; fish.vx = Math.abs(fish.vx); }
-    if (fish.x > W - pad) { fish.x = W - pad; fish.vx = -Math.abs(fish.vx); }
-    if (fish.y < pad) { fish.y = pad; fish.vy = Math.abs(fish.vy); }
-    if (fish.y > H - pad) { fish.y = H - pad; fish.vy = -Math.abs(fish.vy); }
+    if (this.isCircle) {
+      // 円形境界: 中心からの距離で押し戻し、外向き速度成分を反射
+      const { cx, cy, r } = this.pool;
+      const dx = fish.x - cx, dy = fish.y - cy;
+      const d = Math.hypot(dx, dy);
+      const rmax = r - pad;
+      if (d > rmax && d > 0) {
+        const nx = dx / d, ny = dy / d;
+        fish.x = cx + nx * rmax;
+        fish.y = cy + ny * rmax;
+        const vn = fish.vx * nx + fish.vy * ny;
+        if (vn > 0) {
+          fish.vx -= 2 * vn * nx;
+          fish.vy -= 2 * vn * ny;
+        }
+      }
+    } else {
+      if (fish.x < pad) { fish.x = pad; fish.vx = Math.abs(fish.vx); }
+      if (fish.x > W - pad) { fish.x = W - pad; fish.vx = -Math.abs(fish.vx); }
+      if (fish.y < pad) { fish.y = pad; fish.vy = Math.abs(fish.vy); }
+      if (fish.y > H - pad) { fish.y = H - pad; fish.vy = -Math.abs(fish.vy); }
+    }
   }
 
   /** dt 進める。pointers は逃げ計算に使う。caught で画面外へ出た魚は除去。 */
@@ -252,6 +314,28 @@ export class PoolEngine {
 
   drawWater() {
     const { ctx, W, H } = this;
+    if (this.isCircle) {
+      const { cx, cy, r } = this.pool;
+      // 円の外（円卓の余白）はページ背景と同じ闇色に落とす
+      ctx.fillStyle = "#05131b";
+      ctx.fillRect(0, 0, W, H);
+      // 池の縁（たらいの木枠風）
+      ctx.strokeStyle = "#8a5a2b";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#5f3c1a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 10, 0, Math.PI * 2);
+      ctx.stroke();
+      // 水面は円内だけに描く
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.clip();
+    }
     const grd = ctx.createLinearGradient(0, 0, 0, H);
     grd.addColorStop(0, "#cfeefb");
     grd.addColorStop(0.45, "#a9e0f4");
@@ -263,6 +347,7 @@ export class PoolEngine {
     glow.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
+    if (this.isCircle) ctx.restore();
   }
 
   drawRipples(t) {
@@ -525,13 +610,23 @@ export class PoolEngine {
    *   fishId が一致する魚は「取り頃」ハイライト。
    */
   renderScene(t, pointers = []) {
+    const { ctx } = this;
     this.drawWater();
+    ctx.save();
+    if (this.isCircle) {
+      // 池の中身（水草・波紋・金魚）は円の内側にだけ描く
+      ctx.beginPath();
+      ctx.arc(this.pool.cx, this.pool.cy, this.pool.r, 0, Math.PI * 2);
+      ctx.clip();
+    }
     for (const p of this.plants) this.drawPlant(p);
     this.drawRipples(t);
     this.drawBubbles();
     const readyFishIds = new Set(pointers.filter((p) => p.ready && p.fishId != null).map((p) => p.fishId));
     for (const f of this.fishes) this.drawFishShadow(f);
     for (const f of this.fishes) this.drawFish(f, readyFishIds.has(f.id));
+    ctx.restore();
+    // ポイ（手）は円の外でも見えるように clip の外で描く
     for (const p of pointers) {
       if (p.visible) this.drawPoi(p.x, p.y, !!p.ready);
     }

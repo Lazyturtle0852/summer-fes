@@ -5,7 +5,7 @@
  *       単一の「手」から複数の「ポインタ（＝スマホのポイ）」対応へ一般化して
  *       クラス化したもの。projector.js から利用する。
  *
- * ポインタ = { x, y, visible, durability }（durability は 0..100、ポイの破れ具合）
+ * ポインタ = { x, y, visible, ready }（ready = 真下に金魚が居て「にぎれば取れる」状態）
  */
 
 export const CONFIG = {
@@ -13,26 +13,24 @@ export const CONFIG = {
   W: 960,
   H: 540,
   // 金魚の遊泳
-  fleeRadius: 140,
-  fleeForce: 0.14,
+  fleeRadius: 110,
+  fleeForce: 0.10,
   fishSpeed: 1.2,
   fishMaxSpeed: 2.0,
   wanderStrength: 0.07,
   // 生成
-  initialFish: 4,
+  initialFish: 6,
   maxFish: 14,
-  spawnIntervalMin: 1.6,
-  spawnIntervalMax: 3.2,
-  // すくい判定・タイミング（本番調整ポイント）
+  spawnIntervalMin: 1.2,
+  spawnIntervalMax: 2.4,
+  // すくい判定・タイミング（本番調整ポイント・やさしめ）
   playTimeSec: 45,
-  scoopRadius: 90,          // この距離内の金魚が「ポイの真下」
-  lingerDamping: 0.82,      // 真下の金魚を減速させ「重なり時間」を長くする（1で無効・小さいほど強く止まる）
-  catchCyclePeriod: 1.3,    // 金魚が真下に居る間に繰り返す「取り頃」の周期
-  catchWindowDuration: 0.95, // そのうち取り頃（振ってよい窓）の長さ
-  shakeCooldown: 0.5,       // 連続シェイク抑制
-  // ポイの耐久
-  poiMaxDurability: 100,
-  poiDamagePerMiss: 12,
+  scoopRadius: 110,         // この距離内の金魚が「手の真下」
+  lingerDamping: 0.78,      // 真下の金魚を減速させ「重なり時間」を長くする（1で無効・小さいほど強く止まる）
+  shakeCooldown: 0.8,       // 連続にぎり抑制（hand_tracker の grab_cooldown_sec と揃える）
+  // 保険: >0 にすると、手を金魚の上にこの秒数かざすだけで自動捕獲
+  // （現地でグー検出が不調なときに切り替える。0 で無効）
+  catchOnDwellSec: 0,
 };
 
 export const FISH_TYPES = [
@@ -485,34 +483,19 @@ export class PoolEngine {
   }
 
   /**
-   * ポイ（スマホ位置）を描く。
-   * durability 0..100 で破れ穴が増える。ready=取り頃なら枠を光らせる。
+   * ポイ（手の位置）を描く。ready=真下に金魚が居るなら枠を光らせて「にぎって！」の合図。
    */
-  drawPoi(x, y, durability = 100, ready = false) {
+  drawPoi(x, y, ready = false) {
     const { ctx } = this;
     const r = CONFIG.scoopRadius;
     ctx.save();
     ctx.translate(x, y);
 
-    // 紙面（破れるほど薄く）
-    const paperAlpha = 0.18 + 0.16 * (durability / CONFIG.poiMaxDurability);
-    ctx.fillStyle = `rgba(255,255,255,${paperAlpha})`;
+    // 紙面
+    ctx.fillStyle = "rgba(255,255,255,0.3)";
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
-
-    // 破れ穴（durability が下がるほど数と大きさが増える）
-    const holes = Math.round((1 - durability / CONFIG.poiMaxDurability) * 6);
-    for (let i = 0; i < holes; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.6;
-      const rr = r * (0.25 + 0.5 * ((i * 7) % 5) / 5);
-      const hx = Math.cos(a) * r * 0.4;
-      const hy = Math.sin(a) * r * 0.4;
-      ctx.fillStyle = "rgba(30,90,120,0.35)";
-      ctx.beginPath();
-      ctx.ellipse(hx, hy, rr * 0.5, rr * 0.36, a, 0, Math.PI * 2);
-      ctx.fill();
-    }
 
     // 枠（取り頃は光る）
     ctx.strokeStyle = ready ? "#ffd24a" : "#c98a3c";
@@ -525,22 +508,12 @@ export class PoolEngine {
     ctx.beginPath();
     ctx.arc(0, 0, r + 2.5, 0, Math.PI * 2);
     ctx.stroke();
-
-    // 柄
-    const hx = r * 0.7, hy = r * 0.7;
-    ctx.strokeStyle = "#caa15e";
-    ctx.lineWidth = 7;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(hx, hy);
-    ctx.lineTo(hx + 34, hy + 34);
-    ctx.stroke();
     ctx.restore();
   }
 
   /**
    * シーン全体を描画。
-   * pointers: [{x,y,visible,durability,ready,fishId}] — ポイとして描画。
+   * pointers: [{x,y,visible,ready,fishId}] — 手（ポイ）として描画。
    *   fishId が一致する魚は「取り頃」ハイライト。
    */
   renderScene(t, pointers = []) {
@@ -552,7 +525,7 @@ export class PoolEngine {
     for (const f of this.fishes) this.drawFishShadow(f);
     for (const f of this.fishes) this.drawFish(f, readyFishIds.has(f.id));
     for (const p of pointers) {
-      if (p.visible) this.drawPoi(p.x, p.y, p.durability ?? 100, !!p.ready);
+      if (p.visible) this.drawPoi(p.x, p.y, !!p.ready);
     }
   }
 }

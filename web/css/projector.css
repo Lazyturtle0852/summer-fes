@@ -76,3 +76,16 @@ kbd {
   padding: 2px 8px;
   font-family: ui-monospace, monospace;
 }
+
+/* 全画面リザルト（「◯匹取れた！」を投影いっぱいに） */
+#overlay.result-full { background: #05131b; backdrop-filter: none; }
+#overlay.result-full .card { background: transparent; border: none; max-width: none; padding: 0; }
+#overlay.result-full .hint { font-size: 4vw; opacity: 0.85; }
+.card .huge {
+  font-size: 18vw;
+  line-height: 1.05;
+  font-weight: 800;
+  color: #ffd24a;
+  margin: 0;
+  text-shadow: 0 6px 40px rgba(255, 210, 74, 0.35);
+}

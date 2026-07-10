@@ -13,6 +13,10 @@ class Camera:
     def read(self):  # -> np.ndarray (BGR) or None
         raise NotImplementedError
 
+    def lock_exposure(self):
+        """AE/AWB を固定する（対応カメラのみ）。投影アニメで露出が揺れると背景差分が崩れるため。"""
+        pass
+
     def close(self):
         pass
 
@@ -31,6 +35,12 @@ class PiCamera2(Camera):
         rgb = self.picam.capture_array()
         # RGB888 -> BGR
         return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+
+    def lock_exposure(self):
+        try:
+            self.picam.set_controls({"AeEnable": False, "AwbEnable": False})
+        except Exception as e:
+            print(f"[camera] 露出ロック失敗（続行）: {e}")
 
     def close(self):
         try:

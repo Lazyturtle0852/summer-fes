@@ -8,6 +8,10 @@ from __future__ import annotations
 import os
 import cv2
 
+# picamera2 の "RGB888" は名前に反してメモリ上 B,G,R 並び（= OpenCV の BGR と同じ）。
+# もしデバッグ映像で赤と青が入れ替わって見えたら SWAP_RB=1 を付けて起動する。
+SWAP_RB = os.environ.get("SWAP_RB", "") == "1"
+
 
 class Camera:
     def read(self):  # -> np.ndarray (BGR) or None
@@ -32,9 +36,12 @@ class PiCamera2(Camera):
         self.picam.start()
 
     def read(self):
-        rgb = self.picam.capture_array()
-        # RGB888 -> BGR
-        return cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+        frame = self.picam.capture_array()
+        # "RGB888" は実際には BGR 並びなのでそのまま OpenCV に渡せる。
+        # 現地で色が逆に見える個体差があれば SWAP_RB=1 で入れ替える。
+        if SWAP_RB:
+            frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+        return frame
 
     def lock_exposure(self):
         try:

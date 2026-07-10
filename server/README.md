@@ -56,23 +56,25 @@ CALIB=identity CAMERA=cv:0 DEBUG=1 FLIP=1 python3 server/hand_tracker.py
 - 画面の**端から**手を入れること（端に触れないブロブは誤検出として棄却される）
 - ターミナルに macOS のカメラ許可が必要（初回はダイアログが出る）
 
-## 2) 本番（Raspberry Pi 4）
+## 2) 本番（Raspberry Pi 4 + Pi カメラ Rev1.3）
 ```bash
-# ハブ+配信（平文 HTTP でよい）
-python3 server/main.py                          # http://<PiのIP>:8080/
+# 初回のみ: 依存を入れる（picamera2 は apt、opencv/numpy/aiohttp は pip/piwheels）
+bash scripts/setup_pi.sh
 
 # 設置キャリブ（四隅 id0-3 の印刷マーカーを投影四隅に置いてから、1 回だけ）
 python3 server/calibrate.py                     # -> server/config/calib.json
 
-# 手トラッカー（別ターミナル）
-python3 server/hand_tracker.py
-# 現地チューニング時は DEBUG=1 を付け、ノート PC から http://<PiのIP>:8090/ を見る
-
-# 投影
-chromium-browser --kiosk --noerrdialogs http://localhost:8080/projector.html
+# 起動（ハブ + 手トラッカー。--debug で :8090 に検出デバッグ、--kiosk で投影も開く）
+scripts/run_pi.sh --debug --kiosk
 ```
 - `S`/`R`/`G` キーが効くよう **Chromium ウィンドウにフォーカス**しておくこと
 - 起動から約 2 秒後に AE/AWB を自動ロックする（投影アニメで露出が揺れるのを防ぐ）
+- カメラは既定で picamera2（`CAMERA=cv:0` で V4L2/USB カメラに切替可）
+- **色の確認**: デバッグ画面（`http://<PiのIP>:8090/`）で赤い金魚が青く見えたら
+  `SWAP_RB=1 scripts/run_pi.sh ...` で赤青を入れ替える（picamera2 の RGB888 は
+  実際には BGR 並びのためそのまま渡しているが、個体差があれば切替）
+- picamera2 が import できない場合は `raspi-config` の legacy camera を **OFF** に
+  （libcamera スタック必須。ダメでも V4L2 に自動フォールバックはする）
 
 ### マーカー印刷（四隅キャリブ用）
 ```bash

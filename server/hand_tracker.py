@@ -18,8 +18,10 @@ projector.js は positions の未知 id を自動登録するので、
 環境変数:
   HUB_URL(既定 ws://localhost:8080/ws)  CAMERA(picam|cv:0)  FPS(既定 15)
   CALIB=identity  … calib.json を使わずカメラ全面=プールとみなす（Mac 試験用）
+  FLIP=1         … 映像を左右反転（自分に向いた Web カメラで手の動きを直感に合わせる）
   DEBUG=1        … ポート 8090 で MJPEG デバッグストリームを配信
   DEBUG_SAVE=1   … config/debug/ に 2 秒ごと注釈付き JPEG を保存
+Mac での一発起動: scripts/dev_webcam.sh（ハブ+トラッカー+ブラウザ）
 チューニングは config/hand.json（初回起動で自動生成、2 秒ごとホットリロード）。
 """
 from __future__ import annotations
@@ -46,6 +48,7 @@ DEBUG_DIR = HERE / "config" / "debug"
 
 HUB_URL = os.environ.get("HUB_URL", "ws://localhost:8080/ws")
 FPS = float(os.environ.get("FPS", "15"))
+FLIP = os.environ.get("FLIP", "") == "1"
 DEBUG = os.environ.get("DEBUG", "") == "1"
 DEBUG_SAVE = os.environ.get("DEBUG_SAVE", "") == "1"
 DEBUG_PORT = int(os.environ.get("DEBUG_PORT", "8090"))
@@ -321,6 +324,8 @@ class HandDetector:
 
     def process(self, frame) -> dict:
         c = self.cfg
+        if FLIP:
+            frame = cv2.flip(frame, 1)
         rect = self._rectify(frame)
         mask = self._mask(rect)
         contour = self._candidate(mask)

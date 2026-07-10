@@ -26,7 +26,8 @@ export const CONFIG = {
   // すくい判定・タイミング（本番調整ポイント・やさしめ）
   playTimeSec: 45,
   scoopRadius: 110,         // この距離内の金魚が「手の真下」
-  lingerDamping: 0.78,      // 真下の金魚を減速させ「重なり時間」を長くする（1で無効・小さいほど強く止まる）
+  lingerDamping: 0.985,     // 真下の金魚を緩やかに減速（1で無効。下げすぎると固まって震えて見える）
+  lingerMinSpeed: 0.6,      // 減速しても fishSpeed×この割合の速度は保つ（固まり・震え防止）
   shakeCooldown: 0.8,       // 連続にぎり抑制（hand_tracker の grab_cooldown_sec と揃える）
   // 保険: >0 にすると、手を金魚の上にこの秒数かざすだけで自動捕獲
   // （現地でグー検出が不調なときに切り替える。0 で無効）
@@ -177,16 +178,17 @@ export class PoolEngine {
       }
     }
 
-    // 真下に重なっている間は、うろつきを抑えてその場にとどまらせる
+    // 真下に重なっている間は、うろつきを少し抑えて手の近くを泳がせる
     const lingering = nearest < CONFIG.scoopRadius;
-    const wander = lingering ? CONFIG.wanderStrength * 0.15 : CONFIG.wanderStrength;
+    const wander = lingering ? CONFIG.wanderStrength * 0.5 : CONFIG.wanderStrength;
     ax += (Math.random() - 0.5) * wander * 60;
     ay += (Math.random() - 0.5) * wander * 60;
 
     fish.vx += ax * dt;
     fish.vy += ay * dt;
 
-    // 真下では減速 → 重なり時間が長くなり、タイミングを合わせやすい
+    // 真下では「緩やかに」減速 → 重なり時間が長くなる。
+    // 完全に止めると、うろつき加速だけが残って震えて見えるので止めない。
     if (lingering) {
       fish.vx *= CONFIG.lingerDamping;
       fish.vy *= CONFIG.lingerDamping;
@@ -194,13 +196,19 @@ export class PoolEngine {
 
     const speed = Math.hypot(fish.vx, fish.vy);
     const maxSp = CONFIG.fishMaxSpeed;
+    const minSp = CONFIG.fishSpeed * (lingering ? CONFIG.lingerMinSpeed : 0.3);
     if (speed > maxSp) {
       fish.vx = (fish.vx / speed) * maxSp;
       fish.vy = (fish.vy / speed) * maxSp;
-    } else if (!lingering && speed < CONFIG.fishSpeed * 0.3) {
-      // とどまり中は再加速しない（止まっていてほしい）
-      fish.vx += Math.cos(fish.angle) * 0.5;
-      fish.vy += Math.sin(fish.angle) * 0.5;
+    } else if (speed < minSp) {
+      // 失速させず泳ぎ続けさせる（固まり防止）
+      if (speed > 0.01) {
+        fish.vx = (fish.vx / speed) * minSp;
+        fish.vy = (fish.vy / speed) * minSp;
+      } else {
+        fish.vx = Math.cos(fish.angle) * minSp;
+        fish.vy = Math.sin(fish.angle) * minSp;
+      }
     }
 
     fish.x += fish.vx;

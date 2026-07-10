@@ -42,12 +42,19 @@ python3 server/main.py            # http://localhost:8080/
 - キー: `S`=開始 `R`=リセット
 
 ## 1b) 開発（Mac、ウェブカメラを天井カメラに見立て）
+一発起動（ハブ + トラッカー + ブラウザまで全部）:
 ```bash
-CALIB=identity CAMERA=cv:0 DEBUG=1 python3 server/hand_tracker.py
+scripts/dev_webcam.sh
+```
+個別に起動する場合:
+```bash
+CALIB=identity CAMERA=cv:0 DEBUG=1 FLIP=1 python3 server/hand_tracker.py
 ```
 - `CALIB=identity` … calib.json 不要でカメラ全面=プールとみなす
+- `FLIP=1` … 左右反転。自分に向いたカメラで手の動きと画面の動きを一致させる（俯瞰なら 0）
 - `DEBUG=1` … `http://localhost:8090/` で検出マスク・手のひら円・指カウントを確認できる
 - 画面の**端から**手を入れること（端に触れないブロブは誤検出として棄却される）
+- ターミナルに macOS のカメラ許可が必要（初回はダイアログが出る）
 
 ## 2) 本番（Raspberry Pi 4）
 ```bash

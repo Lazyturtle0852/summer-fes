@@ -10,6 +10,14 @@ sudo apt install -y python3-picamera2 python3-pip
 # 投影用ブラウザ（イメージによりパッケージ名が違う）
 sudo apt install -y chromium-browser 2>/dev/null || sudo apt install -y chromium || true
 
+echo "== pip 版 opencv/numpy が必要とする実行時ライブラリ =="
+# 入れないと import cv2 が「libopenblas.so.0: cannot open shared object file」等で落ちる
+sudo apt install -y libopenblas0 2>/dev/null || sudo apt install -y libopenblas-base || true
+sudo apt install -y libgtk-3-0 libopenjp2-7 || true
+sudo apt install -y libjpeg62-turbo 2>/dev/null || sudo apt install -y libjpeg62 || true
+sudo apt install -y libtiff6 2>/dev/null || sudo apt install -y libtiff5 || true
+sudo apt install -y libavcodec-extra libavformat-dev libswscale-dev 2>/dev/null || sudo apt install -y ffmpeg || true
+
 echo "== pip パッケージ（32bit は piwheels からビルド済みが入る） =="
 PIP_FLAGS=""
 # Bookworm 以降は PEP668 で system pip がブロックされるので明示的に許可
@@ -21,8 +29,18 @@ pip3 install $PIP_FLAGS "aiohttp>=3.9" "opencv-python>=4.8" numpy \
 
 echo "== 動作確認 =="
 python3 - <<'EOF'
-import cv2, numpy, aiohttp
-print("OK: cv2", cv2.__version__, "/ numpy", numpy.__version__, "/ aiohttp", aiohttp.__version__)
+import sys
+try:
+    import cv2, numpy, aiohttp
+    assert hasattr(cv2, "aruco"), "cv2.aruco が無い（calibrate に必要）"
+    print("OK: cv2", cv2.__version__, "/ numpy", numpy.__version__, "/ aiohttp", aiohttp.__version__)
+except (ImportError, AssertionError) as e:
+    print("!! cv2/numpy/aiohttp の import に失敗:", e)
+    print("   共有ライブラリ不足なら: sudo apt install -y libopenblas0 ffmpeg")
+    print("   それでもダメなら pip 版をやめて apt 版に切り替える:")
+    print("     pip3 uninstall -y opencv-python numpy   # 拒否されたら --break-system-packages")
+    print("     sudo apt install -y python3-opencv python3-numpy python3-aiohttp")
+    sys.exit(1)
 try:
     from picamera2 import Picamera2
     print("OK: picamera2（カメラ接続は run 時に確認）")

@@ -25,6 +25,17 @@ if ! "$PY" -c "import cv2, numpy, aiohttp" 2>/dev/null; then
 fi
 
 PORT="${PORT:-8080}"
+
+# ポートが既に使われていたら（前回の残骸など）先に案内して止まる
+for p in "$PORT" 8090; do
+  if lsof -nP -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "ポート $p が使用中です。残っているプロセス:"
+    lsof -nP -iTCP:"$p" -sTCP:LISTEN
+    echo "止めるには: kill \$(lsof -t -iTCP:$p -sTCP:LISTEN)"
+    exit 1
+  fi
+done
+
 trap 'kill 0' EXIT INT TERM
 
 PORT="$PORT" "$PY" server/main.py &

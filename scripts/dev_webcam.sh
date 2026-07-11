@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Mac の Web カメラで手すくいをデバッグ起動する一発スクリプト。
-#   ハブ(server/main.py) + 手トラッカー(Web カメラ / キャリブ省略 / デバッグ配信) を起動し、
+# Mac の Web カメラでラケットすくいをデバッグ起動する一発スクリプト。
+#   ハブ(server/main.py) + ラケット追跡(Web カメラ / キャリブ省略 / デバッグ配信) を起動し、
 #   投影ページとデバッグストリームをブラウザで開く。Ctrl-C で全部止まる。
+#   ラケットの代わりに、印刷した id12 マーカー（web/assets/markers/）か
+#   スマホに表示した同マーカーをカメラにかざせば動作確認できる。
 #
 # 使い方:
 #   scripts/dev_webcam.sh
@@ -42,17 +44,17 @@ trap 'kill 0' EXIT INT TERM
 PORT="$PORT" PRINTER_DEVICE="${PRINTER_DEVICE:-}" "$PY" server/main.py &
 sleep 1
 CALIB=identity CAMERA="${CAMERA:-cv:0}" DEBUG=1 FLIP="${FLIP:-1}" \
-  HUB_URL="ws://localhost:$PORT/ws" "$PY" server/hand_tracker.py &
+  HUB_URL="ws://localhost:$PORT/ws" "$PY" server/paddle_tracker.py &
 sleep 2
 
 open "http://localhost:$PORT/projector.html" 2>/dev/null || true
 open "http://localhost:8090/" 2>/dev/null || true
 
 echo
-echo "投影:     http://localhost:$PORT/projector.html  (S=開始 / R=リセット / G=にぎる)"
+echo "投影:     http://localhost:$PORT/projector.html  (S=開始 / R=リセット / G=デバッグ捕獲)"
 echo "スタッフ: http://localhost:$PORT/staff.html  (名前入力→スタート / 再印刷)"
-echo "デバッグ: http://localhost:8090/  (左=検出結果 / 右=マスク。config/hand.json は保存で即反映)"
+echo "デバッグ: http://localhost:8090/  (id12 マーカーに緑枠が出れば追跡OK)"
 echo "レシート: プリンタ未接続なので server/out/receipt-*.png に保存されます"
-echo "ヒント: カメラの「画面端」から手を入れること（端に触れないブロブは棄却されます）"
+echo "ヒント: id12 マーカー（web/assets/markers/aruco-paddle-id12.png を印刷 or スマホ表示）をかざす"
 echo "終了: Ctrl-C"
 wait

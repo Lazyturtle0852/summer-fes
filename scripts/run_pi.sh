@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Raspberry Pi 本番/リハ起動: ハブ(main.py) + 手トラッカー(hand_tracker.py) を起動する。
+# Raspberry Pi 本番/リハ起動: ハブ(main.py) + ラケット追跡(paddle_tracker.py) を起動する。
 #
 # 使い方:
 #   scripts/run_pi.sh                # ハブ + トラッカーのみ（投影は手動でブラウザを開く）
@@ -32,7 +32,7 @@ trap 'kill 0' EXIT INT TERM
 
 PORT="$PORT" python3 server/main.py &
 sleep 1
-DEBUG="$DEBUG_ON" HUB_URL="ws://localhost:$PORT/ws" python3 server/hand_tracker.py &
+DEBUG="$DEBUG_ON" HUB_URL="ws://localhost:$PORT/ws" python3 server/paddle_tracker.py &
 sleep 2
 
 if [ "$KIOSK" = 1 ]; then
@@ -49,6 +49,6 @@ fi
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 echo
 echo "投影ページ: http://localhost:$PORT/projector.html  (S=開始 / R=リセット)"
-[ "$DEBUG_ON" = 1 ] && echo "検出デバッグ: http://${IP:-<PiのIP>}:8090/  （hand.json は保存で即反映）"
+[ "$DEBUG_ON" = 1 ] && echo "検出デバッグ: http://${IP:-<PiのIP>}:8090/  （ラケットの id12 マーカーに緑枠が出ればOK）"
 echo "終了: Ctrl-C"
 wait

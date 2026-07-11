@@ -31,10 +31,10 @@ export const CONFIG = {
   scoopRadius: 110,         // この距離内の金魚が「手の真下」
   lingerDamping: 0.985,     // 真下の金魚を緩やかに減速（1で無効。下げすぎると固まって震えて見える）
   lingerMinSpeed: 0.6,      // 減速しても fishSpeed×この割合の速度は保つ（固まり・震え防止）
-  shakeCooldown: 0.8,       // 連続にぎり抑制（hand_tracker の grab_cooldown_sec と揃える）
-  // 保険: >0 にすると、手を金魚の上にこの秒数かざすだけで自動捕獲
-  // （現地でグー検出が不調なときに切り替える。0 で無効）
-  catchOnDwellSec: 0,
+  shakeCooldown: 0.8,       // 連続捕獲の抑制
+  // ラケット（ポイ）方式の標準捕獲: 金魚の上にこの秒数かざすと自動キャッチ。
+  // ポインタのリングがゲージとして満ちていく。現地では 0.6〜1.5 の間で調整。
+  catchOnDwellSec: 1.0,
 };
 
 export const FISH_TYPES = [
@@ -576,9 +576,10 @@ export class PoolEngine {
   }
 
   /**
-   * ポイ（手の位置）を描く。ready=真下に金魚が居るなら枠を光らせて「にぎって！」の合図。
+   * ポイ（ラケットの位置）を描く。ready=真下に金魚が居る合図で枠が光り、
+   * dwell(0..1) = かざしゲージ。満ちる（=catchOnDwellSec 経過）と捕獲。
    */
-  drawPoi(x, y, ready = false) {
+  drawPoi(x, y, ready = false, dwell = 0) {
     const { ctx } = this;
     const r = CONFIG.scoopRadius;
     ctx.save();
@@ -601,13 +602,23 @@ export class PoolEngine {
     ctx.beginPath();
     ctx.arc(0, 0, r + 2.5, 0, Math.PI * 2);
     ctx.stroke();
+
+    // かざしゲージ（12 時から時計回りに満ちる円弧）
+    if (dwell > 0) {
+      ctx.strokeStyle = "#7CFFB0";
+      ctx.lineWidth = 9;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, dwell));
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
   /**
    * シーン全体を描画。
-   * pointers: [{x,y,visible,ready,fishId}] — 手（ポイ）として描画。
-   *   fishId が一致する魚は「取り頃」ハイライト。
+   * pointers: [{x,y,visible,ready,fishId,dwell}] — ポイ（ラケット）として描画。
+   *   fishId が一致する魚は「取り頃」ハイライト。dwell はかざしゲージ(0..1)。
    */
   renderScene(t, pointers = []) {
     const { ctx } = this;
@@ -626,9 +637,9 @@ export class PoolEngine {
     for (const f of this.fishes) this.drawFishShadow(f);
     for (const f of this.fishes) this.drawFish(f, readyFishIds.has(f.id));
     ctx.restore();
-    // ポイ（手）は円の外でも見えるように clip の外で描く
+    // ポイ（ラケット）は円の外でも見えるように clip の外で描く
     for (const p of pointers) {
-      if (p.visible) this.drawPoi(p.x, p.y, !!p.ready);
+      if (p.visible) this.drawPoi(p.x, p.y, !!p.ready, p.dwell || 0);
     }
   }
 }

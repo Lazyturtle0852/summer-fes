@@ -1,29 +1,32 @@
-# server — 手すくい方式の実行環境
+# server — ラケットすくい方式の実行環境
 
-デジタル金魚すくいを **素手 + 天井 Pi カメラ + プロジェクター** で動かすための
-サーバー一式。役割は「視覚（カメラ→手の座標とパー/グー）」と「中継 + 静的配信」だけで、
-ゲームの権威（金魚シミュ・すくい判定・リザルト画面）は **投影ページ `web/projector.html`** 側にある。
+デジタル金魚すくいを **ArUco マーカー付き卓球ラケット（=ポイ） + 天井 Pi カメラ +
+プロジェクター** で動かすためのサーバー一式。役割は「視覚（カメラ→ラケットの座標）」と
+「中継 + 静的配信」だけで、ゲームの権威（金魚シミュ・すくい判定・リザルト画面）は
+**投影ページ `web/projector.html`** 側にある。
 
 ```
-Pi カメラ ─(OpenCV 手検出)→ hand_tracker.py ─(positions/shake)→ [main.py ハブ] ─→ projector.html（Chromium/投影）
+Pi カメラ ─(ArUco id12 検出)→ paddle_tracker.py ─(positions)→ [main.py ハブ] ─→ projector.html（Chromium/投影）
 ```
 
-- 手を金魚の上で **パー→グーににぎる** と捕獲（`shake` メッセージ）
+- ラケットには **ArUco マーカー id 12**（DICT_4X4_50）を貼る（`scripts/generate_markers.py` で印刷用 PNG を出力）
+- 捕獲は **かざすだけ（dwell）**: 金魚の上にラケットを `catchOnDwellSec`（既定 1 秒）
+  かざすとリング状のゲージが満ちて自動キャッチ。カメラ側のジェスチャー検出は無い
 - 時間切れで投影いっぱいに「◯匹取れた！」→ **3 秒後に自動で待機画面へ復帰**
   - 同時にリザルトを **58mm レシートに自動印刷**（`receipt.py`。下記「レシート印刷」）
 - 開始はスタッフのキー操作（projector 上で `S`）、または **スマホの `staff.html`**
   （名前を入力して開始すると、その名前がレシートの PLAYER に印字される）
-- MediaPipe は 32bit Pi 4 で使えないため、背景差分 + 距離変換 + 凸包欠陥の古典 CV で検出する
-- スマホ=ポイ方式（`tracker.py` / `poi.html`）のコードは残っているが運用外。手すくいでは **TLS 不要**（平文 HTTP でよい）
+- 旧方式のコードは残っているが運用外: 素手検出（`hand_tracker.py`）・スマホ=ポイ
+  （`tracker.py` / `poi.html`）。ラケット方式では **TLS 不要**（平文 HTTP でよい）
 
 ## 構成ファイル
 - `main.py` … HTTP 静的配信 + `/ws` WebSocket ハブ（中継 + レシート印刷キューだけ持つ）
+- `paddle_tracker.py` … Pi カメラ → ArUco id12（ラケット）検出 → pool 座標 → ハブへ positions
 - `receipt.py` … リザルトレシートのレンダリング（Pillow 384px）と ESC/POS 印刷
-- `hand_tracker.py` … Pi カメラ → 手検出（パー/グー）→ pool 座標 → ハブへ positions / shake
 - `calibrate.py` … 四隅 ArUco(id0-3) から camera→pool ホモグラフィを作成 → `config/calib.json`
 - `camera.py` / `aruco_util.py` … picamera2/cv2 と aruco 新旧 API の吸収
-- `tracker.py` … （旧）スマホ背面 ArUco 追跡。手すくいでは使わない
-- `config/hand.json` … 手検出のチューニング（初回起動で自動生成・**2 秒ごとホットリロード**）
+- `hand_tracker.py` … （旧）素手検出（パー/グー）。起動経路からは除外済み
+- `tracker.py` … （旧々）スマホ背面 ArUco 追跡。運用外
 
 ## セットアップ
 ```bash
@@ -41,7 +44,7 @@ pip install aiohttp opencv-python numpy        # 32bit OS でも piwheels から
 python3 server/main.py            # http://localhost:8080/
 ```
 - ブラウザで `http://localhost:8080/projector.html` を開く（投影役）
-- **マウスを動かすと手の位置**を代用、`G`（または Space）=にぎる
+- **マウスを動かすとラケットの位置**を代用（金魚の上で止めれば dwell 捕獲）、`G`（または Space）=即捕獲
 - キー: `S`=開始 `R`=リセット
 
 ## 1b) 開発（Mac、ウェブカメラを天井カメラに見立て）
@@ -51,12 +54,15 @@ scripts/dev_webcam.sh
 ```
 個別に起動する場合:
 ```bash
-CALIB=identity CAMERA=cv:0 DEBUG=1 FLIP=1 python3 server/hand_tracker.py
+CALIB=identity CAMERA=cv:0 DEBUG=1 FLIP=1 python3 server/paddle_tracker.py
 ```
+- ラケットの代わりに **id12 マーカーを印刷（またはスマホに表示）してかざす**
+  （`web/assets/markers/aruco-paddle-id12.png`。無ければ `python3 scripts/generate_markers.py`）
 - `CALIB=identity` … calib.json 不要でカメラ全面=プールとみなす
-- `FLIP=1` … 左右反転。自分に向いたカメラで手の動きと画面の動きを一致させる（俯瞰なら 0）
-- `DEBUG=1` … `http://localhost:8090/` で検出マスク・手のひら円・指カウントを確認できる
-- 画面の**端から**手を入れること（端に触れないブロブは誤検出として棄却される）
+- `FLIP=1` … 鏡像モード。自分に向いたカメラで動きと画面を一致させる（俯瞰なら 0）。
+  画像は反転せずプール x 座標だけ反転する（反転画像では ArUco が検出できないため）
+- `DEBUG=1` … `http://localhost:8090/` で検出枠（緑）とプール座標を確認できる
+- `PADDLE_IDS=12,13` … 追跡する id を変更/複数化（ラケット 2 本など）
 - ターミナルに macOS のカメラ許可が必要（初回はダイアログが出る）
 
 ## 2) 本番（Raspberry Pi 4 + Pi カメラ Rev1.3）
@@ -69,7 +75,7 @@ bash scripts/setup_pi.sh
 #     四隅ガイドが出る。マーカーの中心をガイドの角に合わせて置く
 python3 server/calibrate.py                     # -> server/config/calib.json
 
-# 起動（ハブ + 手トラッカー。--debug で :8090 に検出デバッグ、--kiosk で投影も開く）
+# 起動（ハブ + ラケット追跡。--debug で :8090 に検出デバッグ、--kiosk で投影も開く）
 scripts/run_pi.sh --debug --kiosk
 ```
 - `S`/`R`/`G` キーが効くよう **Chromium ウィンドウにフォーカス**しておくこと
@@ -81,44 +87,35 @@ scripts/run_pi.sh --debug --kiosk
 - picamera2 が import できない場合は `raspi-config` の legacy camera を **OFF** に
   （libcamera スタック必須。ダメでも V4L2 に自動フォールバックはする）
 
-### マーカー印刷（四隅キャリブ用）
+### マーカー印刷（四隅キャリブ用 + ラケット用）
 ```bash
 python3 scripts/generate_markers.py
 ```
 - `web/assets/markers/aruco-id0..3-*.png` を投影されたプールの四隅に置いて calibrate.py を実行
+- `web/assets/markers/aruco-paddle-id12.png` を **10cm 程度で印刷してラケットのラバー面に貼る**
+  （白余白ごと貼ること。しわ・反射で検出が切れるならマット紙 + 大きめに）
 
 ## 調整ポイント
 
-### 手検出（`server/config/hand.json`、保存すると 2 秒以内に反映）
-
-パー/グーの主判定は**リング判定**: 掌中心の半径 `ring_k`×R の円周上でマスクの
-被覆角（deg）と弧の本数を測る。グーは腕の弧だけ（〜70°）、パーは掌・指の弧が
-加わる（100°〜）。シルエット外形しか見ないので**天井カメラ＝手の甲側でも動く**。
-デバッグ画面 :8090 に `ring=108 arcs=2` と閾値が常時表示されるので、実測を見ながら
-下の 2 つを合わせるのが現地チューニングの基本。
-
-- `open_ring_deg`（既定 100）… これ以上の被覆角でパー。**パーが認識されない → 下げる**
-- `closed_ring_deg`（既定 75）… これ以下の被覆角でグー。**グーにならない（腕が太く写る）→ 上げる**
-  （2 つの間はヒステリシス帯＝前の状態を維持。20° 以上あけること）
-- `ring_k`（既定 1.7）… 判定円の大きさ。デバッグ画面で灰色円が指先より内側に来るよう調整
-- `ring_min_arcs_open`（既定 3）… 円周上の弧がこの本数以上でもパー（指を開いた場合に効く）
-- `fuse_mode` … `"bg"`(背景差分のみ・既定) / `"and"`(背景差分∧肌色。明るい部屋で試す)
-- `bg_var_threshold` … 背景差分の感度（誤検出が多ければ上げる）
-- `min_area` / `palm_r_min` / `palm_r_max` … 手として認める大きさ
-- `open_min_fingers` / `defect_depth_k` … 凸包欠陥の指カウント（補助信号。俯瞰では効かない）
-- `grab_cooldown_sec` … 連続にぎりの抑制
-
-**注意**: リング判定導入前の古い `hand.json` が残っていると、旧 `morph_close: 9` /
-`morph_dilate: 5` が指の隙間を潰す。**一度削除して再生成する**こと（起動時に自動生成）。
-判定ロジック自体の検証は `python3 server/test_hand_classify.py`（カメラ不要）。
+### ラケット追跡（`paddle_tracker.py`、環境変数）
+ArUco は二値パターンの検出なので閾値チューニングは基本不要。効くのは物理側:
+マーカーを**大きく・平らに・マットに**貼る、カメラのピント、照明の映り込み。
+- `PADDLE_IDS`（既定 `12`）… 追跡する id。カンマ区切りで複数ラケットにも対応
+- `FPS`（既定 20）… 検出レート
+- 検出が一瞬切れても 6 フレームは直前位置を維持する（dwell ゲージが途切れにくい）。
+  動作検証は `python3 server/test_paddle_tracker.py`（カメラ不要）
 
 ### ゲーム（`web/js/engine.js` の CONFIG、やさしめに調整済み）
+- `catchOnDwellSec` … **捕獲のかざし時間**（既定 1.0 秒）。ゲージが満ちると捕獲。
+  簡単にするなら 0.6、難しくするなら 1.5
+- `scoopRadius` … ラケットの真下と判定する半径（大きいほど易しい）
 - `poolShape` … `"circle"`=円形の池（円卓向け・既定）/ `"rect"`=長方形いっぱい
-- `scoopRadius` … 手の真下と判定する半径（大きいほど易しい）
 - `fleeRadius` / `fleeForce` … 金魚の逃げやすさ（小さいほど易しい）
 - `playTimeSec` … 制限時間（行列が伸びたら 30 に）
-- `catchOnDwellSec` … **保険モード**。>0 にすると金魚の上に手をかざし続けるだけで自動捕獲
-  （現地でグー検出が不調なときに切り替える。0 で無効）
+
+### 旧方式（運用外）
+- 素手検出のチューニング（`config/hand.json` のリング判定ほか）は `hand_tracker.py`
+  にのみ関係する。ラケット方式では使わない。検証: `python3 server/test_hand_classify.py`
 
 ## レシート印刷（58mm USB サーマルプリンタ）
 

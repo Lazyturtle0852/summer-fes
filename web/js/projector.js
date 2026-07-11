@@ -1,10 +1,11 @@
 /**
- * projector.js — ゲームの権威（source of truth）。手すくいモード。
+ * projector.js — ゲームの権威（source of truth）。ラケットすくいモード。
  * プロジェクターで机に投影される金魚プールを描画し、
- *   - hand_tracker からの positions（markerId="hand"、無ければ dev マウス）を「手＝ポイ」として扱い
- *   - パー→グーの「にぎり」(shake メッセージ) を受けて捕獲を判定し
+ *   - paddle_tracker からの positions（markerId="12" 等、無ければ dev マウス）を「ラケット＝ポイ」として扱い
+ *   - 金魚の上に CONFIG.catchOnDwellSec 秒かざす（dwell）と捕獲する（ゲージ表示つき）
+ *   - shake メッセージ / G キーでも捕獲できる（開発・非常用に残置）
  *   - 時間切れで全画面リザルト「◯匹取れた！」→ 3 秒後に待機画面へ自動復帰する
- * 開始はスタッフのキー操作（S）。
+ * 開始はスタッフのキー操作（S）または staff.html。
  */
 import { PoolEngine, CONFIG, clamp } from "./engine.js";
 import { connect } from "./net.js";
@@ -119,7 +120,7 @@ function updateConnHint() {
   const el = document.getElementById("conn-hint");
   if (!el) return;
   el.textContent = usingTracker
-    ? "カメラOK — 手をかざしてね"
+    ? "カメラOK — ラケットをかざしてね"
     : "カメラ待機中…（マウスで代用できます）";
 }
 
@@ -149,7 +150,7 @@ function toIdle() {
   game.player = "";   // 前の人の名前を持ち越さない
   showOverlay(`
     <h1>デジタル金魚すくい</h1>
-    <p>手を池にかざして、金魚の上で<strong>パーからグーににぎる</strong>と取れるよ。</p>
+    <p>ラケット（ポイ）を金魚の上に<strong>かざしてキープ</strong>！<br>ゲージが満ちたらゲット！</p>
     <p>制限時間内に何匹取れるかな？</p>
     <p class="qr" id="conn-hint"></p>
     <p class="hint">（スタッフ: <kbd>S</kbd>=開始 / <kbd>R</kbd>=リセット / <kbd>C</kbd>=キャリブ用四隅ガイド。名前入力つき開始はスマホで /staff.html。開発用: マウス移動 + <kbd>G</kbd>=にぎる）</p>`);
@@ -284,6 +285,8 @@ function pointersForRender() {
     arr.push({
       x: ph.x, y: ph.y, visible: ph.visible,
       ready: ph.ready, fishId: ph.fishUnderId,
+      // かざしゲージ(0..1)。捕獲は updatePointerTiming の dwell 判定で発火する
+      dwell: CONFIG.catchOnDwellSec > 0 ? ph.dwellClock / CONFIG.catchOnDwellSec : 0,
     });
   }
   return arr;

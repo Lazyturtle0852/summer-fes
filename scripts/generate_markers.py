@@ -15,6 +15,8 @@ DICT_JS = os.path.join(ROOT, "web", "js", "aruco-dict.js")
 LABELS = {0: "左上", 1: "右上", 2: "右下", 3: "左下"}
 # スマホ背面に貼るマーカー（1 台 1 ID）。必要台数に応じて範囲を変える。
 PHONE_IDS = range(4, 12)
+# 卓球ラケット（ポイ）に貼るマーカー。paddle_tracker.py の PADDLE_IDS と対応。
+PADDLE_IDS = (12,)
 
 
 def _padded(marker_img, px):
@@ -50,6 +52,14 @@ def main() -> None:
         path = os.path.join(MARKER_DIR, f"aruco-phone-id{mid}.png")
         cv2.imwrite(path, img)
         print("wrote", path, "(スマホ背面用: 5-7cm 程度で印刷し poi.html?id=%d と対応)" % mid)
+
+    # ラケット（ポイ）用マーカー。天井カメラから見えるよう大きめ＋白余白つき。
+    for mid in PADDLE_IDS:
+        img = cv2.aruco.generateImageMarker(dictionary, mid, 600, 1)
+        img = _padded(img, 90)
+        path = os.path.join(MARKER_DIR, f"aruco-paddle-id{mid}.png")
+        cv2.imwrite(path, img)
+        print("wrote", path, "(ラケット用: ラバー面いっぱい 10cm 程度で印刷して貼る)")
 
     with open(DICT_JS, "w", encoding="utf-8") as f:
         f.write("/** Auto-generated DICT_4X4_50 inner 4x4 grids */\n")

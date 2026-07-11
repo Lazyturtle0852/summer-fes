@@ -10,12 +10,15 @@ Pi カメラ ─(OpenCV 手検出)→ hand_tracker.py ─(positions/shake)→ [m
 
 - 手を金魚の上で **パー→グーににぎる** と捕獲（`shake` メッセージ）
 - 時間切れで投影いっぱいに「◯匹取れた！」→ **3 秒後に自動で待機画面へ復帰**
-- 開始はスタッフのキー操作（projector 上で `S`）
+  - 同時にリザルトを **58mm レシートに自動印刷**（`receipt.py`。下記「レシート印刷」）
+- 開始はスタッフのキー操作（projector 上で `S`）、または **スマホの `staff.html`**
+  （名前を入力して開始すると、その名前がレシートの PLAYER に印字される）
 - MediaPipe は 32bit Pi 4 で使えないため、背景差分 + 距離変換 + 凸包欠陥の古典 CV で検出する
 - スマホ=ポイ方式（`tracker.py` / `poi.html`）のコードは残っているが運用外。手すくいでは **TLS 不要**（平文 HTTP でよい）
 
 ## 構成ファイル
-- `main.py` … HTTP 静的配信 + `/ws` WebSocket ハブ（土管・無改造）
+- `main.py` … HTTP 静的配信 + `/ws` WebSocket ハブ（中継 + レシート印刷キューだけ持つ）
+- `receipt.py` … リザルトレシートのレンダリング（Pillow 384px）と ESC/POS 印刷
 - `hand_tracker.py` … Pi カメラ → 手検出（パー/グー）→ pool 座標 → ハブへ positions / shake
 - `calibrate.py` … 四隅 ArUco(id0-3) から camera→pool ホモグラフィを作成 → `config/calib.json`
 - `camera.py` / `aruco_util.py` … picamera2/cv2 と aruco 新旧 API の吸収
@@ -100,6 +103,26 @@ python3 scripts/generate_markers.py
 - `playTimeSec` … 制限時間（行列が伸びたら 30 に）
 - `catchOnDwellSec` … **保険モード**。>0 にすると金魚の上に手をかざし続けるだけで自動捕獲
   （現地でグー検出が不調なときに切り替える。0 で無効）
+
+## レシート印刷（58mm USB サーマルプリンタ）
+
+ゲーム終了時に projector が `result`（名前・匹数・メッセージ）をハブへ送り、
+`main.py` 内の印刷ワーカーが `receipt.py` でレシート画像（384px 1-bit）を作って
+**ESC/POS ラスタを `/dev/usb/lp0` に直接 write** する（python-escpos や CUPS は不要。
+カーネルの usblp ドライバに任せる）。カットコマンドは送らないので手で切る。
+
+- **セットアップ**: `setup_pi.sh` が Pillow / IPA フォントを入れ、ユーザーを `lp`
+  グループに追加する（**要・再ログイン**）。プリンタを USB で挿して
+  `ls -l /dev/usb/lp0` が見えれば OK
+- **プリンタ未接続でも安全**: デバイスが無ければ `server/out/receipt-*.png` に保存
+  されるだけ（Mac 開発はこれで確認）。印刷失敗もログを残してサーバーは続行
+- **名前入力**: スマホで `http://<PiのIP>:8080/staff.html` を開く
+  （名前入力 → スタート / リセット / 再印刷。スマホの IME で日本語が打てる）。
+  projector 上の `S` キー開始だと名前なし（＝ゲスト）で印刷される
+- **再印刷**: 紙詰まりなどは staff.html の「レシート再印刷」で直近 1 枚を刷り直せる
+- **単体テスト**: `python3 server/receipt.py --player えーえす --count 5`（PNG 保存）、
+  `--print` を付けると実機印刷
+- 環境変数: `PRINTER_DEVICE`（既定 `/dev/usb/lp0`）、`RECEIPT_FONT`（フォント上書き）
 
 ## systemd 自動起動（本番、任意）
 `main.py` と `hand_tracker.py` をそれぞれ service 化し、Chromium キオスクは

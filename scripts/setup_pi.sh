@@ -9,6 +9,8 @@ sudo apt update
 sudo apt install -y python3-picamera2 python3-pip
 # 投影用ブラウザ（イメージによりパッケージ名が違う）
 sudo apt install -y chromium-browser 2>/dev/null || sudo apt install -y chromium || true
+# レシート用日本語フォント（receipt.py が使う）
+sudo apt install -y fonts-ipafont-gothic || true
 
 echo "== pip 版 opencv/numpy が必要とする実行時ライブラリ =="
 # 入れないと import cv2 が「libopenblas.so.0: cannot open shared object file」等で落ちる
@@ -24,8 +26,19 @@ PIP_FLAGS=""
 if pip3 install --help 2>/dev/null | grep -q "break-system-packages"; then
   PIP_FLAGS="--break-system-packages"
 fi
-pip3 install $PIP_FLAGS "aiohttp>=3.9" "opencv-python>=4.8" numpy \
-  || { echo "pip の opencv が入らない場合は: sudo apt install -y python3-opencv python3-numpy python3-aiohttp"; exit 1; }
+pip3 install $PIP_FLAGS "aiohttp>=3.9" "opencv-python>=4.8" numpy "Pillow>=10" \
+  || { echo "pip の opencv が入らない場合は: sudo apt install -y python3-opencv python3-numpy python3-aiohttp python3-pil"; exit 1; }
+
+echo "== レシートプリンタ（58mm USB サーマル / ESC/POS） =="
+# /dev/usb/lp0 へ書けるように lp グループへ追加（反映には再ログインが必要）
+sudo usermod -aG lp "$USER"
+echo "  $USER を lp グループに追加しました（要・再ログイン or 再起動）"
+if [ -e /dev/usb/lp0 ]; then
+  echo "  プリンタ検出: /dev/usb/lp0 OK"
+else
+  echo "  /dev/usb/lp0 が見つかりません。プリンタの USB 接続と電源を確認してください"
+  echo "  （未接続でも動作可: レシートは server/out/ に PNG 保存されます）"
+fi
 
 echo "== 動作確認 =="
 python3 - <<'EOF'
@@ -34,6 +47,11 @@ try:
     import cv2, numpy, aiohttp
     assert hasattr(cv2, "aruco"), "cv2.aruco が無い（calibrate に必要）"
     print("OK: cv2", cv2.__version__, "/ numpy", numpy.__version__, "/ aiohttp", aiohttp.__version__)
+    try:
+        import PIL
+        print("OK: Pillow", PIL.__version__, "（レシート印刷可）")
+    except ImportError:
+        print("!! Pillow が無い → レシート印刷は無効（pip3 install Pillow）")
 except (ImportError, AssertionError) as e:
     print("!! cv2/numpy/aiohttp の import に失敗:", e)
     print("   共有ライブラリ不足なら: sudo apt install -y libopenblas0 ffmpeg")

@@ -1,0 +1,56 @@
+/* スタッフ操作ページ（スマホ縦持ち・大きめタッチ） */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%;
+  background: #06202b;
+  color: #eaf6fb;
+  font-family: "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  overscroll-behavior: none;
+}
+
+#panel {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 20px 18px calc(20px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 14px;
+}
+
+header { display: flex; align-items: baseline; gap: 10px; }
+h1 { margin: 0; font-size: 20px; flex: 1; }
+#conn { font-size: 13px; font-weight: 700; }
+#conn.ok { color: #7CFFB0; }
+#conn.ng { color: #ff9a8a; }
+
+label { font-size: 14px; opacity: 0.85; margin-bottom: -8px; }
+input[type="text"] {
+  width: 100%;
+  padding: 14px;
+  font-size: 20px;
+  color: #eaf6fb;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 12px;
+  outline: none;
+}
+input[type="text"]:focus { border-color: #ffd24a; }
+
+button {
+  padding: 16px;
+  font-size: 18px; font-weight: 800;
+  color: #eaf6fb;
+  background: rgba(255, 255, 255, 0.12);
+  border: none; border-radius: 14px;
+}
+button:disabled { opacity: 0.4; }
+button.primary {
+  font-size: 22px;
+  color: #06202b;
+  background: linear-gradient(180deg, #ffe08a, #ffb454);
+}
+button:active { filter: brightness(0.85); }
+
+.row { display: flex; gap: 10px; }
+.row button { flex: 1; font-size: 15px; font-weight: 700; }
+
+.note { min-height: 1.2em; margin: 0; text-align: center; color: #ffd24a; font-weight: 700; }
+.help { margin: 0; font-size: 13px; line-height: 1.7; opacity: 0.65; }

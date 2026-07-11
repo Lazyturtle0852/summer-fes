@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>スタッフ操作 — 金魚すくい</title>
+  <link rel="stylesheet" href="css/staff.css">
+</head>
+<body>
+  <main id="panel">
+    <header>
+      <h1>金魚すくい スタッフ操作</h1>
+      <span id="conn" class="ng">接続中…</span>
+    </header>
+
+    <label for="player">プレイヤーの名前（レシートに印刷）</label>
+    <input id="player" type="text" maxlength="20" placeholder="例: たろう（空欄ならゲスト）"
+           autocomplete="off" enterkeyhint="go">
+
+    <button id="start" class="primary" type="button">▶ スタート</button>
+
+    <div class="row">
+      <button id="reset" type="button">リセット</button>
+      <button id="reprint" type="button">レシート再印刷</button>
+    </div>
+
+    <p id="note" class="note">&nbsp;</p>
+    <p class="help">
+      スタートすると投影側でゲームが始まり、時間切れでレシートが自動印刷されます。<br>
+      紙詰まりなどで刷り直したいときは「レシート再印刷」（直近の 1 枚）。
+    </p>
+  </main>
+  <script type="module" src="js/staff.js"></script>
+</body>
+</html>

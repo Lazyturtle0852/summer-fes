@@ -1,6 +1,9 @@
 # ハブ + 静的配信（Mac/Pi 共通） -----------------------------------------
 aiohttp>=3.9
 
+# レシート印刷（receipt.py。無ければ印刷だけ無効でハブは動く） --------------
+Pillow>=10
+
 # Pi カメラ tracker / calibrate 用（Mac では不要・入れなくてよい） ----------
 #   ※ 32bit Raspberry Pi OS では piwheels から入る:
 #        sudo apt install -y python3-picamera2   # libcamera 経由（apt 推奨・pip不可のことが多い）

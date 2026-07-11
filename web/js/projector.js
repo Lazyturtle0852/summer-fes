@@ -27,6 +27,7 @@ const game = {
   score: 0,
   timeLeft: CONFIG.playTimeSec,
   timerAcc: 0,
+  player: "",   // staff.html から渡される名前（レシートの PLAYER。空 = ゲスト）
 };
 
 /** markerId -> ポインタ（手）状態 */
@@ -81,8 +82,10 @@ function onMessage(data) {
       onGrab(String(data.markerId));
       break;
     case "control":
-      if (data.action === "start") startGame();
-      else if (data.action === "reset") toIdle();
+      if (data.action === "start") {
+        game.player = typeof data.player === "string" ? data.player.trim() : "";
+        startGame();
+      } else if (data.action === "reset") toIdle();
       break;
   }
 }
@@ -143,17 +146,25 @@ function toIdle() {
   clearTimeout(resultTimer);
   overlay.classList.remove("result-full");
   game.phase = PHASE.IDLE;
+  game.player = "";   // 前の人の名前を持ち越さない
   showOverlay(`
     <h1>デジタル金魚すくい</h1>
     <p>手を池にかざして、金魚の上で<strong>パーからグーににぎる</strong>と取れるよ。</p>
     <p>制限時間内に何匹取れるかな？</p>
     <p class="qr" id="conn-hint"></p>
-    <p class="hint">（スタッフ: <kbd>S</kbd>=開始 / <kbd>R</kbd>=リセット / <kbd>C</kbd>=キャリブ用四隅ガイド。開発用: マウス移動 + <kbd>G</kbd>=にぎる）</p>`);
+    <p class="hint">（スタッフ: <kbd>S</kbd>=開始 / <kbd>R</kbd>=リセット / <kbd>C</kbd>=キャリブ用四隅ガイド。名前入力つき開始はスマホで /staff.html。開発用: マウス移動 + <kbd>G</kbd>=にぎる）</p>`);
   updateConnHint();
 }
 
 function endGame() {
   game.phase = PHASE.TIMEUP;
+  // ハブへリザルトを送るとレシートが自動印刷される（server/receipt.py）
+  net.send({
+    type: "result",
+    player: game.player,
+    count: game.score,
+    message: resultMessage(game.score),
+  });
   overlay.classList.add("result-full");
   showOverlay(`
     <p class="huge">${game.score}匹<br>取れた！</p>

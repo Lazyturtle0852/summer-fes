@@ -160,12 +160,15 @@ function toIdle() {
 function endGame() {
   game.phase = PHASE.TIMEUP;
   // ハブへリザルトを送るとレシートが自動印刷される（server/receipt.py）
-  net.send({
+  const sent = net.send({
     type: "result",
     player: game.player,
     count: game.score,
     message: resultMessage(game.score),
   });
+  if (!sent) {
+    console.error("レシート印刷指令を送れませんでした（ハブ未接続）");
+  }
   overlay.classList.add("result-full");
   showOverlay(`
     <p class="huge">${game.score}匹<br>取れた！</p>

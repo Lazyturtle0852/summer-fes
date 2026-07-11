@@ -25,6 +25,8 @@
   PRINTER_DEVICE(既定 /dev/usb/lp0。存在しない/空なら server/out/ に PNG 保存)
   RECEIPT_FONT(レシート用日本語フォントのパス。既定は自動検出)
 """
+from __future__ import annotations
+
 import os
 import ssl
 import json
@@ -83,6 +85,8 @@ class PrintWorker:
             log.error("result メッセージが不正: %r", data)
             return
         self.last = doc
+        log.info("レシート印刷キューへ: player=%r count=%d",
+                 doc["player"] or "ゲスト", doc["count"])
         self._enqueue(doc)
 
     def reprint(self):

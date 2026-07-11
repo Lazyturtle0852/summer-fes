@@ -7,8 +7,13 @@ MediaPipe は 32bit Pi 4 で使えないため、古典的 OpenCV で検出す�
   カメラ frame --H(calib)--> プール平面へ平面化(480x270)
   --MOG2 背景差分(+任意で肌色融合)--> 手ブロブ
   --distanceTransform--> 手のひら中心 + 内接円半径 R（腕の重心ズレ対策）
-  --凸包欠陥の指カウント--> パー(OPEN)/グー(CLOSED)
+  --リング判定(主) + 凸包欠陥の指カウント(補助)--> パー(OPEN)/グー(CLOSED)
   OPEN→CLOSED の確定エッジ = 「にぎった」 → {"type":"shake","markerId":"hand"}
+
+パー/グーの主信号は「リング判定」: 掌中心の半径 ring_k*R の円周上でマスクの
+被覆角と弧の本数を測る。グーは腕の弧だけ（被覆角小）、パーは掌・指の弧が加わる
+（被覆角大 or 弧が多い）。シルエット外形しか見ないので、天井カメラで手の甲側
+から見ても成立する（指の谷＝凸包欠陥は俯瞰ではほぼ写らないため補助に格下げ）。
 
 projector.js は positions の未知 id を自動登録するので、
 "hand" という 1 台の疑似 phone として振る舞えばハブ/プロジェクタは無改造で済む。
@@ -62,12 +67,19 @@ DEFAULT_CFG = {
     "fuse_mode": "bg",
     "bg_history": 300, "bg_var_threshold": 40, "bg_detect_shadows": True, "use_shadow_px": False,
     "skin_cr": [133, 180], "skin_cb": [77, 133],
-    "morph_open": 3, "morph_close": 9, "morph_dilate": 5,
+    # モルフォロジーは弱め（強い close/dilate は指の隙間を潰し、パー検出を殺す）
+    "morph_open": 3, "morph_close": 5, "morph_dilate": 3,
     # 手ブロブの採用条件（腕は必ず画面端を跨ぐ / 全面フラッシュは面積上限で棄却）
     "min_area": 3500, "max_area_ratio": 0.5, "require_border_touch": True, "border_margin": 8,
     # 手のひら内接円半径の許容範囲（px, rect 座標系）
     "palm_r_min": 16, "palm_r_max": 75, "palm_crop_k": 3.0,
-    # 指カウント（凸包欠陥）: 深さ > defect_depth_k*R かつ 谷の角度 < defect_angle_max_deg
+    # リング判定（パー/グーの主信号・俯瞰＝手の甲側でも成立）:
+    #   掌中心の半径 ring_k*R 円周上のマスク被覆角(deg)と弧の本数で判定する
+    #   パー: 被覆角 >= open_ring_deg または 弧 >= ring_min_arcs_open（指を開いた場合）
+    #   グー: 被覆角 <= closed_ring_deg（腕の弧だけ）
+    #   （目安: グー=腕のみ 40〜70°、指閉じパー 100〜130°、指開きパー 130°+ で弧多数）
+    "ring_k": 1.7, "open_ring_deg": 100, "closed_ring_deg": 75, "ring_min_arcs_open": 3,
+    # 指カウント（凸包欠陥・補助信号）: 深さ > defect_depth_k*R かつ 谷の角度 < defect_angle_max_deg
     "defect_depth_k": 0.25, "defect_angle_max_deg": 100,
     "open_min_fingers": 2, "closed_max_fingers": 0,
     # 状態確定・喪失
@@ -97,6 +109,10 @@ class HandConfig:
             self._mtime = HAND_CFG_PATH.stat().st_mtime
             loaded = json.loads(HAND_CFG_PATH.read_text(encoding="utf-8"))
             self.data = {**DEFAULT_CFG, **loaded}
+            if "ring_k" not in loaded:
+                print("[hand] 注意: hand.json がリング判定導入前の形式です。新キーは既定値で"
+                      "補完しますが、古い morph_close/morph_dilate が残っていると指の隙間が"
+                      "潰れます。config/hand.json を削除して再生成するのを推奨します。")
         except Exception as e:
             print(f"[hand] hand.json 読込失敗（前の値を維持）: {e}")
 
@@ -253,25 +269,65 @@ class HandDetector:
             return None  # 細い腕だけ / 巨大な照明ムラなどを棄却
         return blob, center, float(r)
 
-    def _classify(self, blob, center, r):
-        """手のひら近傍だけを見て指を数え、パー/グーの生分類を返す（判定不能は None）。"""
+    def _ring(self, blob, center, r):
+        """掌中心の半径 ring_k*R 円周上のマスク被覆角(deg)・弧の本数・ON 点列を返す。
+
+        シルエット外形だけを見るので俯瞰（手の甲側）でも成立する主信号:
+        グーは腕の弧だけが残り被覆角が小さく、パーは掌・指の弧が加わって大きくなる。
+        指を開いたパーは弧が複数本に分かれる。
+        """
+        c = self.cfg
+        h, w = blob.shape
+        radius = max(2.0, float(c["ring_k"]) * r)
+        n = 120  # 3° 刻み
+        angles = np.arange(n) * (2.0 * math.pi / n)
+        xs = np.rint(center[0] + radius * np.cos(angles)).astype(int)
+        ys = np.rint(center[1] + radius * np.sin(angles)).astype(int)
+        inside = (xs >= 0) & (xs < w) & (ys >= 0) & (ys < h)
+        if not inside.any():
+            return 0.0, 0, []
+        on = np.zeros(n, dtype=bool)
+        on[inside] = blob[ys[inside], xs[inside]] > 0
+        # 画面外にはみ出した分はサンプル数で正規化（端でも被覆「率」が変わらないように）
+        coverage = 360.0 * float(np.count_nonzero(on)) / float(np.count_nonzero(inside))
+        # 弧の本数（円環一周。2 サンプル未満のノイズ弧は数えない）
+        arcs = 0
+        if on.all():
+            arcs = 1
+        elif on.any():
+            start = int(np.argmin(on))  # OFF の位置から一周すれば弧が分断されない
+            run = 0
+            for i in range(n):
+                if on[(start + i) % n]:
+                    run += 1
+                else:
+                    if run >= 2:
+                        arcs += 1
+                    run = 0
+            if run >= 2:
+                arcs += 1
+        pts = [(int(x), int(y)) for x, y, o in zip(xs, ys, on) if o]
+        return coverage, arcs, pts
+
+    def _fingers(self, blob, center, r):
+        """凸包欠陥で指の谷を数える（補助信号。俯瞰では谷が写らず 0 になりがち）。"""
         c = self.cfg
         local = np.zeros(blob.shape, dtype=np.uint8)
         cv2.circle(local, center, int(float(c["palm_crop_k"]) * r), 255, thickness=-1)
         local = cv2.bitwise_and(blob, local)
         contours, _ = cv2.findContours(local, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         if not contours:
-            return None, 0, []
+            return 0, []
         cnt = max(contours, key=cv2.contourArea)
         if len(cnt) < 5:
-            return None, 0, []
+            return 0, []
         try:
             hull = cv2.convexHull(cnt, returnPoints=False)
             if hull is None or len(hull) < 3:
-                return None, 0, []
+                return 0, []
             defects = cv2.convexityDefects(cnt, hull)
         except cv2.error:
-            return None, 0, []
+            return 0, []
         fingers, points = 0, []
         if defects is not None:
             for s, e, f, depth in np.asarray(defects).reshape(-1, 4):
@@ -287,13 +343,23 @@ class HandDetector:
                 if ang < float(c["defect_angle_max_deg"]):
                     fingers += 1
                     points.append(tuple(pf))
-        if fingers >= int(c["open_min_fingers"]):
+        return fingers, points
+
+    def _classify(self, blob, center, r):
+        """リング判定（主）+ 指カウント（補助）でパー/グーの生分類を返す（判定不能は None）。"""
+        c = self.cfg
+        ring_deg, arcs, ring_pts = self._ring(blob, center, r)
+        fingers, defect_pts = self._fingers(blob, center, r)
+        if (ring_deg >= float(c["open_ring_deg"])
+                or arcs >= int(c["ring_min_arcs_open"])
+                or fingers >= int(c["open_min_fingers"])):
             raw = OPEN
-        elif fingers <= int(c["closed_max_fingers"]):
+        elif ring_deg <= float(c["closed_ring_deg"]) and fingers <= int(c["closed_max_fingers"]):
             raw = CLOSED
         else:
             raw = None  # ヒステリシス帯: 前状態を維持
-        return raw, fingers, points
+        return raw, {"ring_deg": ring_deg, "arcs": arcs, "ring_pts": ring_pts,
+                     "fingers": fingers, "defect_pts": defect_pts}
 
     def _update_state(self, raw):
         """デバウンス付き状態機械。確定 OPEN→CLOSED エッジで grab=True を返す。"""
@@ -332,11 +398,12 @@ class HandDetector:
         palm = self._palm(mask, contour) if contour is not None else None
 
         result = {"visible": False, "x": 0.0, "y": 0.0, "open": False, "grab": False}
-        fingers, defect_pts, center, r = 0, [], None, 0.0
+        cls = {"ring_deg": 0.0, "arcs": 0, "ring_pts": [], "fingers": 0, "defect_pts": []}
+        center, r = None, 0.0
 
         if palm is not None:
             blob, center, r = palm
-            raw, fingers, defect_pts = self._classify(blob, center, r)
+            raw, cls = self._classify(blob, center, r)
             grab = self._update_state(raw)
             # rect -> pool 座標（固定スケール）
             sx, sy = POOL_W / int(c["rect_w"]), POOL_H / int(c["rect_h"])
@@ -360,24 +427,30 @@ class HandDetector:
                 result.update(visible=True, x=self.smooth[0], y=self.smooth[1],
                               open=(self.state != CLOSED))
 
-        self.last_info = (f"state={self.state or '-'} fingers={fingers} "
+        self.last_info = (f"state={self.state or '-'} ring={cls['ring_deg']:.0f}deg "
+                          f"arcs={cls['arcs']} fingers={cls['fingers']} "
                           f"r={r:.0f} lost={self.lost_count}")
         if DEBUG or DEBUG_SAVE:
-            self._render_debug(rect, mask, contour, center, r, defect_pts, fingers)
+            self._render_debug(rect, mask, contour, center, r, cls)
         return result
 
-    def _render_debug(self, rect, mask, contour, center, r, defect_pts, fingers):
+    def _render_debug(self, rect, mask, contour, center, r, cls):
         c = self.cfg
         vis = rect.copy()
         if contour is not None:
             cv2.drawContours(vis, [contour], -1, (0, 255, 0), 2)
         if center is not None:
             cv2.circle(vis, center, int(r), (0, 200, 255), 2)
-            cv2.circle(vis, center, int(float(c["palm_crop_k"]) * r), (255, 200, 0), 1)
+            # リング（判定円）: 灰色の円 + マスク ON の弧を黄色で重ねる
+            cv2.circle(vis, center, int(float(c["ring_k"]) * r), (160, 160, 160), 1)
+            for p in cls["ring_pts"]:
+                cv2.circle(vis, p, 2, (0, 255, 255), -1)
             cv2.circle(vis, center, 3, (0, 0, 255), -1)
-        for p in defect_pts:
+        for p in cls["defect_pts"]:
             cv2.circle(vis, p, 4, (255, 0, 255), -1)
-        text = f"{self.state or '-'} fingers={fingers} r={r:.0f} mode={c['fuse_mode']}"
+        text = (f"{self.state or '-'} ring={cls['ring_deg']:.0f} arcs={cls['arcs']} "
+                f"fingers={cls['fingers']} r={r:.0f} "
+                f"open>={c['open_ring_deg']} closed<={c['closed_ring_deg']}")
         cv2.putText(vis, text, (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2)
         panel = np.hstack([vis, cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)])
         ok, buf = cv2.imencode(".jpg", panel, [cv2.IMWRITE_JPEG_QUALITY, 70])
